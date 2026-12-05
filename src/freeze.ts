@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { authorityClient } from './shared/authority_client.js'
 import { guardSql, withDeadline } from './shared/backend_guard.js'
 import {
   AuthorizationBackendError,
@@ -144,11 +145,14 @@ function toMs(raw: unknown): number | null {
  * Lee la fila del freeze **por la conexión del motor** (503 clasificado si la
  * base no responde o el pool no da una conexión en `timeoutMs`; 503 «migración
  * no aplicada» si no existe). No acepta cliente: es la autoridad (L-1 · 🟠 8).
+ * Y la conexión es la de ESCRITURA (`authorityClient`, 2.5.2 · E3a): con `replicas`
+ * el `db` en dual leía la réplica, y un freeze recién escrito en la principal no
+ * frenaba a nadie durante el retraso. Las cuatro consultas del freeze van igual.
  */
 export async function readFreezeRow(options: FreezeSqlOptions = {}): Promise<FreezeRow> {
   const { driver, timeoutMs } = opts(options)
   const rows: any[] = await freezeSql(driver, 'freeze.read', timeoutMs, () =>
-    db
+    authorityClient(db)
       .from(CATALOG_VERSION_TABLE)
       .where('id', FREEZE_ROW_ID)
       .select('freeze_reason', 'freeze_holder', 'freeze_until_ms', 'freeze_fence')
@@ -259,7 +263,7 @@ export async function acquireFreezeOutcome(
   // Fuera de `freezeSql`: un dialecto no soportado es config (500), no un backend caído (503).
   const operator = operatorHolderSql()
   const updated = await freezeSql(driver, 'freeze.acquire', timeoutMs, () =>
-    db
+    authorityClient(db)
       .from(CATALOG_VERSION_TABLE)
       .where('id', FREEZE_ROW_ID)
       .where((q: any) => {
@@ -334,7 +338,7 @@ export async function renewFreeze(
 ): Promise<boolean> {
   const { driver, timeoutMs } = opts(options)
   const updated = await freezeSql(driver, 'freeze.renew', timeoutMs, () =>
-    db
+    authorityClient(db)
       .from(CATALOG_VERSION_TABLE)
       .where('id', FREEZE_ROW_ID)
       .where('freeze_fence', token.fence)
@@ -372,7 +376,7 @@ export async function releaseFreeze(
   const lapsed = !mine || (row.untilMs !== null && row.untilMs <= input.nowMs)
   if (!mine) return { released: false, lapsed }
   const updated = await freezeSql(driver, 'freeze.release', timeoutMs, () =>
-    db
+    authorityClient(db)
       .from(CATALOG_VERSION_TABLE)
       .where('id', FREEZE_ROW_ID)
       .where('freeze_fence', token.fence)

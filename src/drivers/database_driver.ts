@@ -54,6 +54,7 @@ import {
   rootOnlyResolver,
 } from '../shared/backend_guard.js'
 import { assertCallerTransaction } from '../shared/transaction_guard.js'
+import { authorityClient } from '../shared/authority_client.js'
 import { assertAssignableAt } from '../catalog/catalog.js'
 import { CatalogCache, GLOBAL_OWNER_KEY, assertCatalogOptions, isRoleVisibleWith, withAuthzCatalogWrite } from '../catalog/catalog_cache.js'
 import type { CatalogRevalidate, CatalogRole, CatalogView } from '../catalog/catalog_cache.js'
@@ -709,7 +710,9 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
    * misma transacción); el catálogo y `resolveChain` no (autoridad, L-1).
    */
   private writer(operation: string, options: WriteOptions | undefined): { client: WriteClient; external: boolean } {
-    if (options?.transaction === undefined || options.transaction === null) return { client: db, external: false }
+    // Sin transacción, la conexión de ESCRITURA (2.5.2 · E3a): el «¿ya existe?» de `grant`/`deny` decide la escritura,
+    // y por el `db` en dual, con `replicas`, leía la réplica (un `deny` recién quitado en la principal «ya existía»).
+    if (options?.transaction === undefined || options.transaction === null) return { client: authorityClient(db), external: false }
     if (!this.transactionalWrites) {
       throw new UnsupportedOperationError(
         'transactionalWrites',

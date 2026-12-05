@@ -13,6 +13,7 @@ import {
 import { isValidScopeType, scopeFromKey } from '../identity.js'
 import { systemClock } from '../clock.js'
 import { isSqliteDialect } from '../shared/sql_expiry.js'
+import { authorityClient } from '../shared/authority_client.js'
 
 export type { CatalogRole, CatalogRoleRef }
 
@@ -265,7 +266,9 @@ function unreadableVersionRow(driver: string, why: string): AuthorizationBackend
 export async function readAuthzCatalogVersion(
   options: { client?: CatalogVersionClient; driver?: string; timeoutMs?: number } = {}
 ): Promise<number> {
-  const client = options.client ?? db
+  // 2.5.2 · E3a: por defecto la conexión de ESCRITURA (`authorityClient`): con `replicas`, el `db` en dual leía la
+  // versión de la réplica y el memo servía una foto que la principal ya había dejado atrás.
+  const client = options.client ?? authorityClient(db)
   const driver = options.driver ?? 'catalog'
   const rows: Array<{ version: unknown }> = await guardSql(
     driver,
@@ -360,7 +363,7 @@ export async function readLocalRoles(
   const driver = options.driver ?? 'catalog'
   const maxLocalRoles = options.maxLocalRoles ?? DEFAULT_MAX_LOCAL_ROLES
   const rows: any[] = await guardSql(driver, 'catalog.localRoles', timeoutMs, () =>
-    db
+    authorityClient(db)
       .from('authz_roles')
       .whereNot('owner_scope_key', GLOBAL_OWNER_KEY)
       .orderBy('uuid', 'asc')
@@ -376,7 +379,7 @@ export async function readLocalRoles(
   }
   if (rows.length === 0) return []
   const links: any[] = await guardSql(driver, 'catalog.localRolePermissions', timeoutMs, () =>
-    db
+    authorityClient(db)
       .from('authz_role_permissions')
       .join('authz_permissions', 'authz_permissions.uuid', 'authz_role_permissions.permission_uuid')
       .whereIn(
@@ -688,14 +691,17 @@ export class CatalogCache {
     const version = catalogVersion
     const generation = this.#generation
     const dbVersion = knownVersion ?? (await this.#readVersion())
+    // La foto se carga de la conexión de ESCRITURA, como la versión (2.5.2 · E3a): con `replicas`, una carga de la
+    // réplica podía etiquetar con la versión de la principal unas tablas que aún no la tenían.
+    const authority = authorityClient(db)
     const permissions: PermissionRow[] = await this.#sql('catalog.permissions', () =>
-      db.from('authz_permissions').select('uuid', 'slug', 'assignable_at')
+      authority.from('authz_permissions').select('uuid', 'slug', 'assignable_at')
     )
     const roles: RoleRow[] = await this.#sql('catalog.roles', () =>
-      db.from('authz_roles').select('uuid', 'slug', 'scope_type', 'owner_scope_key', 'rank')
+      authority.from('authz_roles').select('uuid', 'slug', 'scope_type', 'owner_scope_key', 'rank')
     )
     const links: Array<{ role_uuid: string; permission_uuid: string }> = await this.#sql('catalog.links', () =>
-      db.from('authz_role_permissions').select('role_uuid', 'permission_uuid')
+      authority.from('authz_role_permissions').select('role_uuid', 'permission_uuid')
     )
     const view = buildCatalogView(permissions, roles, links, systemClock().getTime(), dbVersion)
     this.#view = view

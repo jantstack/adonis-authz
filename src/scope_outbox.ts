@@ -40,6 +40,7 @@ import type { Clock } from './clock.js'
 import { assertScope, assertSubject } from './identity.js'
 import { guardSql } from './shared/backend_guard.js'
 import { assertCallerTransaction } from './shared/transaction_guard.js'
+import { authorityClient } from './shared/authority_client.js'
 import { dialectOf, isSqliteDialect } from './shared/sql_expiry.js'
 import { APP_SCOPE, APP_SCOPE_TYPE } from './types.js'
 import type {
@@ -397,8 +398,13 @@ export function sqlScopeOutbox(
   const query = <T>(operation: string, run: () => Promise<T>): Promise<T> =>
     guardSql('sqlScopeOutbox', operation, timeoutMs, run)
 
-  /** Igual que el resto del paquete: la conexión con nombre si se declaró. */
-  const on = (client: any) => (connection && client === database ? (db.connection(connection) as any) : client)
+  /**
+   * Igual que el resto del paquete: la conexión con nombre si se declaró. Y la de ESCRITURA (2.5.2 · E3a): el relay
+   * decide con estas lecturas (`pending`, `earlierPending`, `dead`, `laterApplied`, `requeue`) qué aplicar, y por un
+   * cliente en dual, con `replicas`, leía la réplica — reaplicaba entradas ya aplicadas y la sonda anti-reversión no
+   * veía lo aplicado. Un doble sin `connection()` se usa tal cual (`authorityClient`).
+   */
+  const on = (client: any) => (client === database ? authorityClient(connection ? db : database, connection) : client)
 
   return {
     async enqueue(change: ScopeTreeChange, context: ScopeOutboxContext): Promise<{ id: string | number }> {
