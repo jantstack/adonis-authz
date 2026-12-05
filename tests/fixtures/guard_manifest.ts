@@ -1169,6 +1169,7 @@ export const GUARD_PROPERTIES: GuardProperty[] = [
       'authority.outbox-dual',
       'authority.helper-queryclient-dual',
       'authority.outbox-requeue-reread-dual',
+      'authority.helper-foreign-database-to-global',
     ],
   },
   {

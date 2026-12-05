@@ -73,7 +73,8 @@ import { FgaMemoryStore, MemoryFgaClient, installMemoryClient, sdkError } from '
 import type { WriteStep } from './helpers/fga_interpreter.js'
 import { descendantsFrom, memoryScopeTree, resolveChainFrom } from '../src/testing/main.js'
 import { syncAuthzCatalog } from '../src/catalog/catalog.js'
-import { cleanAuthzTables } from './helpers/schema.js'
+import { cleanAuthzTables, createScopeOutboxTable } from './helpers/schema.js'
+import { openScratchDatabase } from './helpers/app.js'
 import {
   factsBindingObject,
   factsBindingTuples,
@@ -5759,6 +5760,30 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
     } finally {
       if (hadOwn) (db as any).connection = previous
       else delete (db as any).connection
+    }
+    // Segunda ronda de E3a (N1 del reataque): un QueryClient de OTRO `Database` (no el singleton), con una conexión del
+    // MISMO nombre que la global, se queda en SU base — el arreglo de M2 lo redirigía al `db` global por el nombre.
+    // Corre en los cuatro motores (`openScratchDatabase`: otra `:memory:`, otro fichero u otra base del servidor).
+    const other = await openScratchDatabase()
+    try {
+      await createScopeOutboxTable(other.db)
+      const otherName = other.db.primaryConnectionName
+      assert.equal(otherName, db.primaryConnectionName, 'montaje: el otro Database llama a su conexión igual que la global')
+      const foreign = sqlScopeOutbox({ requireTransaction: false }, other.db.connection(otherName) as any)
+      const foreignChild = { type: 'organization', uuid: uuidv7() }
+      await foreign.enqueue({ op: 'attached', child: foreignChild, parent: APP_SCOPE }, {} as any)
+      assert.lengthOf(
+        await db.from('authz_scope_outbox').where('child_uuid', foreignChild.uuid).select('id'),
+        0,
+        red('un QueryClient de OTRO Database se redirigió al db global por el nombre de su conexión (escribió en la base global)')
+      )
+      assert.deepEqual(
+        (await foreign.pending(10)).map((entry) => entry.change.child.uuid),
+        [foreignChild.uuid],
+        red('la outbox sobre un QueryClient de OTRO Database no leyó su propia cola')
+      )
+    } finally {
+      await other.drop()
     }
     const e2eSeen = seen.filter((s) => s.op === E2E)
     const e2eAuthority = e2eSeen.filter((s) => s.table !== undefined && AUTHORITY_TABLES.has(s.table))

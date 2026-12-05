@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { QueryClient } from '@adonisjs/lucid/database'
 
 /**
  * **El cliente de la AUTORIDAD: siempre la conexión de ESCRITURA** (2.5.2 · E3a).
@@ -13,8 +14,9 @@ import db from '@adonisjs/lucid/services/db'
  * Sin réplicas no cambia nada: `readClient === client` (el mismo knex y el mismo pool, así que el recuento de conexiones
  * con pool 1 es el de antes). Con una transacción global de Lucid abierta en esa conexión, Lucid devuelve esa
  * transacción con cualquier `mode` (igual que antes). Un doble de test sin `connection()` (`DatabaseLike` de la outbox)
- * se devuelve tal cual: no tiene réplicas que evitar. Un `QueryClient` inyectado en `'dual'` se cambia por el de escritura
- * de su misma conexión (ronda de E3a · M2).
+ * se devuelve tal cual: no tiene réplicas que evitar. Un `QueryClient` inyectado en `'dual'` se cambia por uno de
+ * escritura sobre su MISMA conexión cruda: el del `db` global si es la suya, o uno construido sobre ella si viene de otro
+ * `Database` (ronda de E3a · M2; segunda ronda · N1).
  */
 export function authorityClient<T>(database: T, connectionName?: string): any {
   const lucid = database as any
@@ -25,7 +27,13 @@ export function authorityClient<T>(database: T, connectionName?: string): any {
   // tiene `connection()` —su `connection` es la conexión cruda— y en `'dual'` lee la réplica: se pide el de ESCRITURA
   // de esa misma conexión, por su nombre. Un `TransactionClient` (el trx del llamante) se respeta tal cual.
   if (lucid?.isTransaction !== true && lucid?.mode === 'dual' && typeof lucid?.connectionName === 'string') {
-    return (db as any).connection(lucid.connectionName, { mode: 'write' })
+    // Segunda ronda (N1 del reataque): por el `db` global SOLO si es SU conexión cruda (la misma instancia); un cliente
+    // de OTRO `Database` con una conexión del mismo nombre se iría a otra base. Para ese, el de escritura se construye
+    // sobre la MISMA conexión cruda del cliente inyectado (lo que hace `Database.connection(nombre, { mode: 'write' })`).
+    if ((db as any).manager?.get(lucid.connectionName)?.connection === lucid.connection) {
+      return (db as any).connection(lucid.connectionName, { mode: 'write' })
+    }
+    return new QueryClient('write', lucid.connection, lucid.emitter)
   }
   return database
 }

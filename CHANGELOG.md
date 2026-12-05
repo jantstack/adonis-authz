@@ -20,15 +20,19 @@ the write client.
 `{ mode: 'write' }`, and every authority read goes through it: `readFreezeRow`, `acquireFreeze`, `renewFreeze` and
 `releaseFreeze` (still under the freeze's single total deadline), `readAuthzCatalogVersion`, the catalog load,
 `readLocalRoles`, the `database` driver's write without `{ transaction }` and the outbox's own reads — also when the
-outbox was built over a Lucid `QueryClient` you injected (`sqlScopeOutbox({}, db.connection('x'))`): one in `'dual'`
-mode is swapped for the write client of the same connection; your transaction, and a test double that is not Lucid,
-are used as given. A new guard property, `authority.write-connection`, pins it three ways: in the source (each site
+outbox was built over a Lucid `QueryClient` you injected (`sqlScopeOutbox({}, db.connection('x'))`). One in `'dual'`
+mode is replaced by a write-mode client on the **same raw connection**: if that raw connection is the one the
+application's `db` service holds under that name, the client is `db.connection(name, { mode: 'write' })` (so an open
+global transaction on it is used, as everywhere else); if it belongs to another `Database` instance — even one with a
+connection of the same name — a write-mode `QueryClient` is built over that client's own raw connection, so it never
+crosses into the application's database. Your transaction, a client already in `'write'` or `'read'` mode, and a test
+double that is not Lucid are used as given. A new guard property, `authority.write-connection`, pins it three ways: in the source (each site
 goes through the helper, and no outbox method reads through `database.` directly); with a spy on `db.connection` that
 counts, per operation, at least one query on the write connection and zero on any other mode; and with one end-to-end
 pass through the managers (`grant`, `deny`, `relate`, `scopes.attached` with the outbox and a relay pass) where every
 query to `authz_catalog_version` or `authz_scope_outbox` must be on the write connection — the fact reads of that same
 pass are legitimately `'dual'`, so only those two tables, which are authority and nothing else, are judged there.
-10 new mutants (`tests/fixtures/guard_mutants.json`) undo it site by site and each one turns a case red. Its twin in
+11 new mutants (`tests/fixtures/guard_mutants.json`) undo it site by site and each one turns a case red. Its twin in
 relations needs nothing new: their barrier is `readFreezeRow`, and their writes without `{ transaction }` already ran in
 an internal transaction, which Lucid always opens on the write client.
 
@@ -66,8 +70,9 @@ default) and then fails closed with a 503 — the same as it already did without
 pool are one; it is not bounded by a total deadline of its own, and this release does not add one (that would change
 behaviour without replicas too). Not measured. `catalogRevalidate: { everyMs }` bounds how often the read runs.
 
-Cases in `tests/replicas_authority.spec.ts` (8, PostgreSQL and MySQL; a scratch database plays the lagging replica),
-each one seen red before the change, plus one case of the guard surface. No existing assert changed.
+Cases in `tests/replicas_authority.spec.ts`: 8 on PostgreSQL and MySQL (a scratch database plays the lagging replica)
+and 1 on the four engines (an outbox over a `QueryClient` of another `Database` stays in that database), each one seen
+red before the change; plus one case of the guard surface. No existing assert changed.
 
 ## [2.5.1] — 2026-11-17
 

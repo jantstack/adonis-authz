@@ -387,3 +387,46 @@ test.group('E3a · réplicas · la autoridad se lee de la conexión de ESCRITURA
     .skip(ON_SQLITE, SQLITE_WHY)
     .timeout(TIMEOUT)
 })
+
+/**
+ * **Segunda ronda de E3a · N1 del reataque** — un `QueryClient` de OTRO `Database` (no el singleton `db`) se queda en SU
+ * base. El arreglo de M2 redirigía cualquier cliente en `'dual'` al `db` global por NOMBRE de conexión: con un segundo
+ * `Database` que también llama `primary` a su conexión, la outbox escribía y leía la cola de la base global. Este grupo
+ * no necesita réplica: corre en los CUATRO motores (en `sqlite` el segundo `Database` es otra `:memory:`; en
+ * `sqlite-file`, otro fichero; en PG/MySQL, otra base del mismo servidor — `openScratchDatabase`).
+ */
+test.group('E3a · segunda ronda · N1 — un QueryClient de OTRO Database se queda en su base (todos los motores)', (group) => {
+  group.each.setup(async () => {
+    await cleanScopeOutbox(db)
+    return async () => {
+      await cleanScopeOutbox(db)
+    }
+  })
+
+  test('sqlScopeOutbox({ requireTransaction: false }, otroDb.connection(<mismo nombre que la global>)): enqueue y pending escriben y leen en la base de ESE Database, no en la global', async ({
+    assert,
+  }) => {
+    const other = await openScratchDatabase()
+    try {
+      await createScopeOutboxTable(other.db)
+      const name = other.db.primaryConnectionName
+      assert.equal(name, db.primaryConnectionName, 'montaje: el otro Database llama a su conexión igual que la global')
+      assert.notStrictEqual(other.db.manager.get(name)!.connection, db.manager.get(name)!.connection, 'montaje: son dos conexiones crudas distintas')
+      const outbox = sqlScopeOutbox({ requireTransaction: false }, other.db.connection(name) as any)
+      const child = { type: 'organization', uuid: uuidv7() }
+      await outbox.enqueue({ op: 'attached', child, parent: APP_SCOPE }, {} as any)
+      const mine: any[] = await other.db.from('authz_scope_outbox').where('child_uuid', child.uuid).select('id')
+      const global: any[] = await db.from('authz_scope_outbox').where('child_uuid', child.uuid).select('id')
+      assert.lengthOf(global, 0, 'la outbox de OTRO Database escribió en la base GLOBAL (se redirigió al db global por el nombre de la conexión)')
+      assert.lengthOf(mine, 1, 'la entrada no está en la base de su Database')
+      const pending = await outbox.pending(10)
+      assert.deepEqual(
+        pending.map((entry) => entry.change.child.uuid),
+        [child.uuid],
+        'pending no leyó la cola de su Database'
+      )
+    } finally {
+      await other.drop()
+    }
+  }).timeout(TIMEOUT)
+})

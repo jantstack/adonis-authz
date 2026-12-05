@@ -8364,5 +8364,23 @@
     ],
     "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
     "note": "Ronda de E3a · B1 · la relectura de requeue salta on() y lee por el db por defecto en dual (el mutante parcial que el auditor encontró vivo)"
+  },
+  {
+    "id": "authority.helper-foreign-database-to-global",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/shared/authority_client.ts",
+    "find": "    if ((db as any).manager?.get(lucid.connectionName)?.connection === lucid.connection) {\n",
+    "replace": "    if (true as boolean) {\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "Segunda ronda de E3a · N1 · un QueryClient de OTRO Database vuelve a redirigirse al db global por el nombre de su conexión (la regresión del arreglo de M2)"
   }
 ]
