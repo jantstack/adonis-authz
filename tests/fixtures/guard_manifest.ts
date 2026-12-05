@@ -1167,6 +1167,8 @@ export const GUARD_PROPERTIES: GuardProperty[] = [
       'authority.local-roles-dual',
       'authority.writer-dual',
       'authority.outbox-dual',
+      'authority.helper-queryclient-dual',
+      'authority.outbox-requeue-reread-dual',
     ],
   },
   {

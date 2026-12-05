@@ -319,6 +319,37 @@ test.group('E3a · réplicas · la autoridad se lee de la conexión de ESCRITURA
     .skip(ON_SQLITE, SQLITE_WHY)
     .timeout(TIMEOUT)
 
+  test('(f) una outbox con un QueryClient de Lucid INYECTADO (sqlScopeOutbox({}, db.connection(<replicada>)), dual): el relevo tampoco reaplica lo ya aplicado en la principal', async ({
+    assert,
+  }) => {
+    await withReplica(async ({ primary, replica }) => {
+      // Ronda de E3a (M2 del auditor): el ayudante devolvía tal cual un QueryClient en dual (no tiene `connection()`), y
+      // con él toda lectura de la outbox iba a la réplica.
+      const driver = spyDriver()
+      const outbox = sqlScopeOutbox({ requireTransaction: false }, db.connection(REPLICATED) as any)
+      const manager = new AuthorizationManager({
+        default: 'spy',
+        drivers: { spy: () => driver },
+        holderTypes: HOLDERS,
+        scopes: { resolveChain: resolveChainFrom(memoryScopeTree()), outbox },
+        warnOnOptInSecurity: false,
+      } as any)
+      const child = { type: 'organization', uuid: uuidv7() }
+      await manager.scopes.attached(child, APP_SCOPE)
+      const [row] = await primary.from('authz_scope_outbox').select('*')
+      await replica.table('authz_scope_outbox').insert(row)
+      const first = await manager.relayScopeChanges()
+      assert.lengthOf(first.applied, 1, 'montaje: la primera pasada aplica la entrada')
+      assert.isNull((await replica.from('authz_scope_outbox').where('id', row.id).select('applied_at'))[0].applied_at, 'montaje: la réplica va retrasada')
+      driver.calls.length = 0
+      const second = await manager.relayScopeChanges()
+      assert.lengthOf(second.applied, 0, 'la segunda pasada REAPLICÓ una entrada ya aplicada en la principal (la outbox inyectada leyó la réplica)')
+      assert.deepEqual(driver.calls, [])
+    })
+  })
+    .skip(ON_SQLITE, SQLITE_WHY)
+    .timeout(TIMEOUT)
+
   test('(e2) requeue: la sonda anti-reversión (laterApplied) y el censo leen la principal — un moved aparcado ANTERIOR a otro ya aplicado en la principal se NIEGA (E_AUTHZ_REQUEUE_REFUSED) sin tocar la cola', async ({
     assert,
   }) => {

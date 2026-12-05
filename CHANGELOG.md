@@ -8,8 +8,9 @@
 does not write to the read client: with `replicas` declared on the connection, to a **read replica**. The package read
 its authority that way — the freeze row, the catalog version and the catalog load, the "does it already exist?" of a
 `database` write without `{ transaction }`, and the tree outbox — so on a replicated connection a copy that had not
-caught up yet decided writes on the primary. Reproduced on PostgreSQL and MySQL with a lagging replica: a `grant` and a
-`relate` went through while the primary was frozen; a role just defined on the primary was `E_AUTHZ_UNKNOWN_ROLE`
+caught up yet decided writes on the primary. Reproduced on PostgreSQL and MySQL with a scratch database standing in
+for a lagging read replica (declared as `replicas.read`; not a real hot standby with streaming replication): a `grant`
+and a `relate` went through while the primary was frozen; a role just defined on the primary was `E_AUTHZ_UNKNOWN_ROLE`
 (through the version and through the load); a `deny` was not written because the replica still showed the one the
 primary had just removed; the relay re-applied an outbox entry already applied; and `requeueScopeChanges` answered
 `E_AUTHZ_CONFIG` instead of `E_AUTHZ_REQUEUE_REFUSED`. Without `replicas` none of this happens: the read client *is*
@@ -18,10 +19,16 @@ the write client.
 **Decision.** One internal helper (`src/shared/authority_client.ts`) asks Lucid for the connection with
 `{ mode: 'write' }`, and every authority read goes through it: `readFreezeRow`, `acquireFreeze`, `renewFreeze` and
 `releaseFreeze` (still under the freeze's single total deadline), `readAuthzCatalogVersion`, the catalog load,
-`readLocalRoles`, the `database` driver's write without `{ transaction }` and the outbox's own reads. A new guard
-property, `authority.write-connection`, pins it twice: in the source (each site goes through the helper) and with a spy
-on `db.connection` that counts, per operation, at least one query on the write connection and zero on any other mode;
-8 new mutants (`tests/fixtures/guard_mutants.json`) undo it site by site and each one turns a case red. Its twin in
+`readLocalRoles`, the `database` driver's write without `{ transaction }` and the outbox's own reads — also when the
+outbox was built over a Lucid `QueryClient` you injected (`sqlScopeOutbox({}, db.connection('x'))`): one in `'dual'`
+mode is swapped for the write client of the same connection; your transaction, and a test double that is not Lucid,
+are used as given. A new guard property, `authority.write-connection`, pins it three ways: in the source (each site
+goes through the helper, and no outbox method reads through `database.` directly); with a spy on `db.connection` that
+counts, per operation, at least one query on the write connection and zero on any other mode; and with one end-to-end
+pass through the managers (`grant`, `deny`, `relate`, `scopes.attached` with the outbox and a relay pass) where every
+query to `authz_catalog_version` or `authz_scope_outbox` must be on the write connection — the fact reads of that same
+pass are legitimately `'dual'`, so only those two tables, which are authority and nothing else, are judged there.
+10 new mutants (`tests/fixtures/guard_mutants.json`) undo it site by site and each one turns a case red. Its twin in
 relations needs nothing new: their barrier is `readFreezeRow`, and their writes without `{ transaction }` already ran in
 an internal transaction, which Lucid always opens on the write client.
 
@@ -32,7 +39,19 @@ an internal transaction, which Lucid always opens on the write client.
   [Limits](README.md#limits).
 - **Reads that decide writes and are NOT in this release**, declared: `countRoleAssignments`, the existence check of
   `purgeRole`, the destination reads of `authz:reconcile`, the relations reconcile, `diffAuthzCatalog` and
-  `checkRelationsConfigDenyReach`. The `openfga` driver (experimental) is not touched either.
+  `checkRelationsConfigDenyReach`.
+- **The delegation policy of local roles still decides with facts read from the replica.** `defineScopedRole`,
+  `updateScopedRole` and `deleteScopedRole` check what the actor may delegate with the actor's roles and denies — read
+  through the `'dual'` client — and the level check under the owner walks `sqlDescendantsOf`, also `'dual'`. With
+  `replicas`, a `deny` or a `revoke` just written on the primary may not be seen during the lag: the role is **written
+  on the primary**, delegating a permission the actor has denied or no longer holds (reproduced by the audit on
+  PostgreSQL with the same scratch-replica setup; with the replica caught up it is 422
+  `E_AUTHZ_PERMISSION_NOT_DELEGABLE` and nothing is written). This is a write decided on stale facts, not a stale
+  answer, and it is **not fixed in this release**; it is left for a later one. Until then, with `replicas`, do not
+  delegate in the window right after revoking or denying the delegating actor. Declared in [Limits](README.md#limits).
+- **The `openfga` driver (experimental): its own reads do not change.** Its catalog memo and its freeze barrier do —
+  they go through `CatalogCache` and `readFreezeRow`, which now read from the write connection; what stays as it was is
+  the driver's own reads.
 - **The pool rule is the same rule.** `{ transaction }` still requires a pool of at least 2; with `replicas`, the pool
   that counts is the one of `replicas.write`, where the authority now reads.
 - **No new option, no API change, no new export.** `readAuthzCatalogVersion` (public) keeps its signature; what changes
@@ -41,9 +60,13 @@ an internal transaction, which Lucid always opens on the write client.
   the one of 2.5.1.
 
 **The cost, declared.** With `replicas`, the catalog-version `SELECT` that each question runs to validate the memo now
-goes to the primary. `catalogRevalidate: { everyMs }` bounds how often it runs.
+goes to the primary, and it holds a connection of the **write** pool (`replicas.write`) for that statement. Inside your
+transaction, with the write pool exhausted, that read waits as long as knex's `acquireConnectionTimeout` says (60 s by
+default) and then fails closed with a 503 — the same as it already did without replicas, where the read and the write
+pool are one; it is not bounded by a total deadline of its own, and this release does not add one (that would change
+behaviour without replicas too). Not measured. `catalogRevalidate: { everyMs }` bounds how often the read runs.
 
-Cases in `tests/replicas_authority.spec.ts` (7, PostgreSQL and MySQL; a scratch database plays the lagging replica),
+Cases in `tests/replicas_authority.spec.ts` (8, PostgreSQL and MySQL; a scratch database plays the lagging replica),
 each one seen red before the change, plus one case of the guard surface. No existing assert changed.
 
 ## [2.5.1] — 2026-11-17

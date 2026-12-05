@@ -5558,6 +5558,13 @@ function authorityViolations(read: (file: string) => string): string[] {
       }
       if (/\?\?\s*db\b/.test(body)) out.push(`${where}: «?? db» (el db global en dual como defecto)`)
       if (/\bclient:\s*db\b/.test(body)) out.push(`${where}: «client: db» (el db global en dual)`)
+      // Ronda de E3a (B1 del auditor): en un método de la outbox, `database.<consulta>(` salta el punto de paso (`on`):
+      // con el `db` por defecto es dual, y la relectura de `requeue` vivía así en un mutante sin que nada lo viera.
+      if (site.kind === 'outbox') {
+        for (const m of body.matchAll(/\bdatabase\s*\.\s*(from|table|query|rawQuery|knexQuery|knexRawQuery|insertQuery)\s*\(/g)) {
+          out.push(`${where}: lee por database.${m[1]}(…) sin pasar por on(): con el db por defecto, dual`)
+        }
+      }
       const via = site.kind === 'outbox' ? /\bon\(database\)/ : /\bauthorityClient\(/
       if (!via.test(body)) out.push(`${where}: no pasa por el punto de paso (${site.kind === 'outbox' ? 'on(database)' : 'authorityClient('})`)
     }
@@ -5572,6 +5579,10 @@ function authorityViolations(read: (file: string) => string): string[] {
   if (!/export function authorityClient\b/.test(helper)) out.push(`${AUTHORITY_HELPER}: no exporta authorityClient`)
   if (!/mode:\s*'write'/.test(helper)) out.push(`${AUTHORITY_HELPER}: authorityClient no pide mode: 'write' (dual ⇒ réplica)`)
   if (!/primaryConnectionName/.test(helper)) out.push(`${AUTHORITY_HELPER}: authorityClient no cae en la conexión primaria sin nombre`)
+  // Ronda de E3a (M2 del auditor): un `QueryClient` inyectado en dual se cambia por uno de escritura; un trx se respeta.
+  if (!/'dual'/.test(helper) || !/isTransaction/.test(helper)) {
+    out.push(`${AUTHORITY_HELPER}: authorityClient devuelve tal cual un QueryClient inyectado en dual (sin mirar mode ni isTransaction)`)
+  }
   return out
 }
 
@@ -5608,6 +5619,9 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
       assert.isTrue(found.some((v) => v.startsWith(needle)), `meta: no se ve «${needle}»: ${JSON.stringify(found)}`)
     }
     const defaulted = authorityViolations(injected('src/catalog/catalog_cache.ts', '  const client = options.client ?? ', '  const client = options.client ?? db ?? '))
+    const requeueAnchor = "      const client = on(database)\n      const rows: any[] = await query('requeue', () =>\n"
+    const bypass = authorityViolations(injected('src/scope_outbox.ts', requeueAnchor, `${requeueAnchor}        database.from('x') &&\n`))
+    assert.isTrue(bypass.some((v) => v.startsWith('src/scope_outbox.ts · requeue: lee por database.from')), `meta: database.from en la outbox no se ve: ${JSON.stringify(bypass)}`)
     assert.isTrue(defaulted.some((v) => v.includes('readAuthzCatalogVersion: «?? db»')), `meta: «?? db» no se ve: ${JSON.stringify(defaulted)}`)
 
     // (2) ESPÍA: el `mode` con que se pide la conexión. Cada operación de autoridad ejecuta ≥ 1 consulta y NINGUNA por un
@@ -5617,7 +5631,24 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
     const { CatalogCache, readLocalRoles } = await import('../src/catalog/catalog_cache.js')
     const { sqlScopeOutbox } = await import('../src/scope_outbox.js')
     const QUERY_METHODS = new Set(['from', 'table', 'query', 'rawQuery', 'knexQuery', 'knexRawQuery', 'insertQuery', 'modelQuery'])
-    const seen: Array<{ op: string; mode: string }> = []
+    const seen: Array<{ op: string; mode: string; table?: string }> = []
+    // Ronda de E3a (B1): una entrada APARCADA, sembrada antes de instalar el espía, para que `requeue` llegue a su
+    // escritura y a la RELECTURA (con un id inexistente se lanza en la primera lectura y la relectura no se ejerce).
+    const parkedChild = { type: 'unit', uuid: uuidv7() }
+    await db.table('authz_scope_outbox').insert({
+      op: 'detached',
+      child_type: parkedChild.type,
+      child_uuid: parkedChild.uuid,
+      parent_type: null,
+      parent_uuid: null,
+      actor_type: null,
+      actor_uuid: null,
+      attempts: 5,
+      applied_at: null,
+      last_error: 'e3a',
+      created_at: new Date(),
+    })
+    const [parked] = await db.from('authz_scope_outbox').where('child_uuid', parkedChild.uuid).select('id')
     let op = '(montaje)'
     const hadOwn = Object.prototype.hasOwnProperty.call(db, 'connection')
     const previous = (db as any).connection
@@ -5629,7 +5660,7 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
           const value = Reflect.get(target, prop, target)
           if (typeof prop === 'string' && QUERY_METHODS.has(prop) && typeof value === 'function') {
             return (...args: unknown[]) => {
-              seen.push({ op, mode })
+              seen.push({ op, mode, table: typeof args[0] === 'string' ? args[0] : undefined })
               return value.apply(target, args)
             }
           }
@@ -5678,16 +5709,65 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
           await outbox.requeue!([1_000_000]).catch(() => undefined)
         },
       ],
+      // Ronda de E3a (M2): una outbox con un QueryClient de Lucid INYECTADO (`db.connection()`, dual): sus lecturas
+      // también van por escritura — devolverlo tal cual leía la réplica.
+      [
+        'outbox con un QueryClient inyectado en dual: pending/dead',
+        async () => {
+          const injected = sqlScopeOutbox({ requireTransaction: false }, (db as any).connection())
+          await injected.pending(10)
+          await injected.dead!(10)
+        },
+      ],
+      // Ronda de E3a (B1): un requeue que REENCOLA (comprobación, UPDATE y relectura).
+      ['outbox requeue que reencola (con su relectura)', () => outbox.requeue!([parked.id])],
     ]
+    // Ronda de E3a (B1): un recorrido de PUNTA A PUNTA por los managers (grant, deny, relate y scopes.attached con outbox
+    // + relevo). Aquí SÍ hay lecturas en dual legítimas (los hechos de una decisión, que no cambian en 2.5.2), así que
+    // no se juzga «todo por escritura» sino lo que es AUTORIDAD sin ambigüedad por su TABLA: `authz_catalog_version`
+    // (barrera y versión) y `authz_scope_outbox` (la cola). Un sitio nuevo que lea cualquiera de las dos en dual —en el
+    // manager, en un driver, donde sea— sale aquí aunque no esté en AUTHORITY_SITES.
+    const E2E = 'punta a punta: grant, deny, relate, scopes.attached con outbox y relevo'
+    const AUTHORITY_TABLES = new Set(['authz_catalog_version', 'authz_scope_outbox'])
     try {
       for (const [name, run] of operations) {
         op = name
         await run()
       }
+      op = E2E
+      const e2eTree = memoryScopeTree()
+      const e2eDriver = new DatabaseAuthorizationDriver({ resolveChain: resolveChainFrom(e2eTree) })
+      const e2e = new AuthorizationManager({
+        default: 'database',
+        drivers: { database: () => e2eDriver },
+        holderTypes: { users: 'user' },
+        scopes: { resolveChain: resolveChainFrom(e2eTree), outbox: sqlScopeOutbox({ requireTransaction: false }) },
+        warnOnOptInSecurity: false,
+      } as any)
+      const e2eOrg = { type: 'organization', uuid: uuidv7() }
+      await e2eTree.attach(e2eOrg, APP_SCOPE)
+      const e2eSubject = { type: 'users', uuid: uuidv7() }
+      await e2e.grant(e2eSubject, 'org-editor', e2eOrg)
+      await e2e.deny(e2eSubject, 'docs:read', e2eOrg)
+      await e2e.authorize(e2eSubject, 'docs:read', e2eOrg)
+      const e2eUnit = { type: 'unit', uuid: uuidv7() }
+      await e2e.scopes.attached(e2eUnit, e2eOrg)
+      await e2e.relayScopeChanges()
+      const relationsConfig = contractRelationsConfig()
+      const relations = new RelationsManager(new DatabaseRelationsDriver(relationsConfig, { transactionalWrites: false }), relationsConfig)
+      await relations.relate({ type: 'user', uuid: uuidv7() }, 'owner', { type: 'document', id: uuidv7() }, APP_SCOPE)
     } finally {
       if (hadOwn) (db as any).connection = previous
       else delete (db as any).connection
     }
+    const e2eSeen = seen.filter((s) => s.op === E2E)
+    const e2eAuthority = e2eSeen.filter((s) => s.table !== undefined && AUTHORITY_TABLES.has(s.table))
+    assert.isAbove(e2eAuthority.filter((s) => s.mode === 'write').length, 0, red(`${E2E}: ninguna lectura de autoridad por la conexión de ESCRITURA`))
+    assert.deepEqual(
+      e2eAuthority.filter((s) => s.mode !== 'write'),
+      [],
+      red(`${E2E}: una consulta a ${[...AUTHORITY_TABLES].join('/')} por un cliente pedido sin mode: 'write' (dual ⇒ con replicas, la réplica)`)
+    )
     for (const [name] of operations) {
       const mine = seen.filter((s) => s.op === name)
       assert.isAbove(mine.filter((s) => s.mode === 'write').length, 0, red(`${name}: ninguna consulta por la conexión de ESCRITURA`))
