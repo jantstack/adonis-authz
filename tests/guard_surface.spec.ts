@@ -5486,6 +5486,221 @@ test.group('GS · P · database.trx.reads (cierre-2 de R1 · P3; cierre-3 · R-1
 })
 
 /* ════════════════════════════════════════════════════════════════════════
+ * E3a · 2.5.2 — `authority.write-connection`: la AUTORIDAD, siempre de la conexión de escritura
+ * ════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * **Los sitios de AUTORIDAD** (encargo E3a, revisión GRAVE 1/3 y MEDIO 4): las lecturas que deciden si una escritura
+ * procede. En Lucid un `QueryClient` sin `mode` es `'dual'` y, con `replicas`, toda lectura va a la réplica; estos sitios
+ * piden el cliente al punto de paso único `authorityClient` (`src/shared/authority_client.ts`, modo `'write'`). La lista
+ * es CERRADA y nombra el fichero y el método: en `database_driver.ts` solo `writer()` (las lecturas de HECHOS de
+ * `authorize`/`list*` siguen en dual a propósito: no cambian en 2.5.2). Lo que NO entra en esta entrega (decisión del
+ * coordinador, aplicada sin firma): `countRoleAssignments`, la existencia de `purgeRole`, las lecturas de destino de
+ * `reconcile --to=database`, el reconcile de relaciones, `diffAuthzCatalog`, `checkRelationsConfigDenyReach` y el driver
+ * `openfga` — escritas en el CHANGELOG como «no cambia».
+ *  - `function`: función de módulo (`export [async] function <nombre>(` hasta el `}` de la columna 0);
+ *  - `member`: miembro de clase con sangría de 2 (`  [private ][async ]<nombre>(` hasta el `  }` de la columna 2);
+ *  - `outbox`: método del objeto que devuelve `sqlScopeOutbox` (`    async <nombre>(` hasta `    },`), que tiene que pedir
+ *    su cliente a `on(database)`;
+ *  - `line`: una declaración de una línea (`  const on = …`).
+ */
+const AUTHORITY_SITES: Array<{ file: string; kind: 'function' | 'member' | 'outbox' | 'line'; names: string[] }> = [
+  { file: 'src/freeze.ts', kind: 'function', names: ['readFreezeRow', 'acquireFreezeOutcome', 'renewFreeze', 'releaseFreeze'] },
+  { file: 'src/catalog/catalog_cache.ts', kind: 'function', names: ['readAuthzCatalogVersion', 'readLocalRoles'] },
+  { file: 'src/catalog/catalog_cache.ts', kind: 'member', names: ['#load'] },
+  { file: 'src/drivers/database_driver.ts', kind: 'member', names: ['writer'] },
+  { file: 'src/scope_outbox.ts', kind: 'line', names: ['on'] },
+  { file: 'src/scope_outbox.ts', kind: 'outbox', names: ['pending', 'earlierPending', 'dead', 'laterApplied', 'requeue'] },
+]
+const AUTHORITY_HELPER = 'src/shared/authority_client.ts'
+
+/** El cuerpo de un sitio de autoridad (sin comentarios), o `null` si no se encuentra. */
+function authoritySite(source: string, kind: 'function' | 'member' | 'outbox' | 'line', name: string): string | null {
+  const src = stripComments(source)
+  const escaped = name.replace(/[#$]/g, (c) => `\\${c}`)
+  const [header, end] =
+    kind === 'function'
+      ? [new RegExp(`^export (?:async )?function ${escaped}\\b`, 'm'), '\n}\n']
+      : kind === 'member'
+        ? [new RegExp(`^  (?:private |protected |public )?(?:async )?${escaped}\\s*(?:<[^>\\n]*>)?\\(`, 'm'), '\n  }\n']
+        : kind === 'outbox'
+          ? [new RegExp(`^    async ${escaped}\\(`, 'm'), '\n    },\n']
+          : [new RegExp(`^  const ${escaped} = `, 'm'), '\n']
+  const found = header.exec(src)
+  if (!found) return null
+  const stop = src.indexOf(end, found.index)
+  return src.slice(found.index, stop === -1 ? src.length : stop + end.length)
+}
+
+/**
+ * **El juicio de FUENTE, puro** (lo usa el caso y su meta-caso): por cada sitio, un uso del `db` global que lea en dual
+ * (`db.from/table/query/rawQuery/knexQuery/knexRawQuery/insertQuery(`, también `(db as any).…`), un `db.connection(`
+ * cuyos argumentos no digan `mode: 'write'`, un `?? db` o un `client: db` es ROJO con su sitio; y el sitio tiene que
+ * pasar por el punto de paso (`authorityClient(`; los métodos de la outbox, por `on(database)`). El ayudante tiene que
+ * pedir `mode: 'write'` sobre la conexión nombrada o la primaria.
+ */
+function authorityViolations(read: (file: string) => string): string[] {
+  const out: string[] = []
+  const dualRead = /\(?\s*\bdb\b(?:\s+as\s+[\w.<>]+\s*\))?\s*\.\s*(from|table|query|rawQuery|knexQuery|knexRawQuery|insertQuery)\s*\(/g
+  for (const site of AUTHORITY_SITES) {
+    const source = read(site.file)
+    for (const name of site.names) {
+      const where = `${site.file} · ${name}`
+      const body = authoritySite(source, site.kind, name)
+      if (body === null) {
+        out.push(`${where}: el sitio de autoridad no existe (¿renombrado? actualiza AUTHORITY_SITES)`)
+        continue
+      }
+      for (const m of body.matchAll(dualRead)) out.push(`${where}: lee por db en DUAL (db.${m[1]}(…)): con replicas, de la réplica`)
+      for (const m of body.matchAll(/\bdb\s*\.\s*connection\s*\(/g)) {
+        const args = callArgs(body, m.index! + m[0].length - 1)
+        if (!/mode:\s*'write'/.test(args)) out.push(`${where}: db.connection(${args.trim()}) sin mode: 'write' (dual)`)
+      }
+      if (/\?\?\s*db\b/.test(body)) out.push(`${where}: «?? db» (el db global en dual como defecto)`)
+      if (/\bclient:\s*db\b/.test(body)) out.push(`${where}: «client: db» (el db global en dual)`)
+      const via = site.kind === 'outbox' ? /\bon\(database\)/ : /\bauthorityClient\(/
+      if (!via.test(body)) out.push(`${where}: no pasa por el punto de paso (${site.kind === 'outbox' ? 'on(database)' : 'authorityClient('})`)
+    }
+  }
+  let helper = ''
+  try {
+    helper = stripComments(read(AUTHORITY_HELPER))
+  } catch {
+    out.push(`${AUTHORITY_HELPER}: el punto de paso no existe`)
+    return out
+  }
+  if (!/export function authorityClient\b/.test(helper)) out.push(`${AUTHORITY_HELPER}: no exporta authorityClient`)
+  if (!/mode:\s*'write'/.test(helper)) out.push(`${AUTHORITY_HELPER}: authorityClient no pide mode: 'write' (dual ⇒ réplica)`)
+  if (!/primaryConnectionName/.test(helper)) out.push(`${AUTHORITY_HELPER}: authorityClient no cae en la conexión primaria sin nombre`)
+  return out
+}
+
+test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
+  group.each.setup(async () => {
+    await cleanAuthzTables()
+    await db.from('authz_scope_outbox').delete()
+    return async () => {
+      await cleanAuthzTables()
+      await db.from('authz_scope_outbox').delete()
+    }
+  })
+  const property = GUARD_PROPERTIES.find((p) => p.id === 'authority.write-connection')!
+  test(property.title, async ({ assert }) => {
+    const red = (what: string) => `ROJO (${property.id}): ${what}`
+    const read = (file: string) => readFileSync(`${ROOT}${file}`, 'utf8')
+
+    // (1) FUENTE: los sitios de autoridad, sin dual y por el punto de paso.
+    assert.deepEqual(authorityViolations(read), [], red('un sitio de autoridad vuelve a leer por db en dual'))
+    // El analizador no es vacío: cada inyección sale con su sitio.
+    const injected = (file: string, find: string, replace: string) => (f: string) => {
+      const text = read(f)
+      if (f !== file) return text
+      assert.equal(text.split(find).length, 2, `meta: el ancla casa una vez en ${file}`)
+      return text.replace(find, replace)
+    }
+    const freezeAnchor = "  const { driver, timeoutMs } = opts(options)\n  const rows: any[] = await freezeSql(driver, 'freeze.read', timeoutMs, () =>\n"
+    for (const [inject, needle] of [
+      [`${freezeAnchor}    db.from('x') &&\n`, 'src/freeze.ts · readFreezeRow: lee por db en DUAL (db.from'],
+      [`${freezeAnchor}    (db as any).rawQuery('select 1') &&\n`, 'src/freeze.ts · readFreezeRow: lee por db en DUAL (db.rawQuery'],
+      [`${freezeAnchor}    db.connection().from('x') &&\n`, "src/freeze.ts · readFreezeRow: db.connection() sin mode: 'write'"],
+    ] as const) {
+      const found = authorityViolations(injected('src/freeze.ts', freezeAnchor, inject))
+      assert.isTrue(found.some((v) => v.startsWith(needle)), `meta: no se ve «${needle}»: ${JSON.stringify(found)}`)
+    }
+    const defaulted = authorityViolations(injected('src/catalog/catalog_cache.ts', '  const client = options.client ?? ', '  const client = options.client ?? db ?? '))
+    assert.isTrue(defaulted.some((v) => v.includes('readAuthzCatalogVersion: «?? db»')), `meta: «?? db» no se ve: ${JSON.stringify(defaulted)}`)
+
+    // (2) ESPÍA: el `mode` con que se pide la conexión. Cada operación de autoridad ejecuta ≥ 1 consulta y NINGUNA por un
+    // cliente pedido sin `mode` (dual). Corre en cualquier motor: lo que se juzga es el modo PEDIDO, no la réplica.
+    await syncAuthzCatalog({ permissions: [{ slug: 'docs:read' }], roles: [{ slug: 'org-editor', scopeType: 'organization', permissions: ['docs:read'] }] })
+    const { readFreezeRow, acquireFreeze, renewFreeze, releaseFreeze } = await import('../src/freeze.js')
+    const { CatalogCache, readLocalRoles } = await import('../src/catalog/catalog_cache.js')
+    const { sqlScopeOutbox } = await import('../src/scope_outbox.js')
+    const QUERY_METHODS = new Set(['from', 'table', 'query', 'rawQuery', 'knexQuery', 'knexRawQuery', 'insertQuery', 'modelQuery'])
+    const seen: Array<{ op: string; mode: string }> = []
+    let op = '(montaje)'
+    const hadOwn = Object.prototype.hasOwnProperty.call(db, 'connection')
+    const previous = (db as any).connection
+    ;(db as any).connection = function (this: any, name?: string, options?: { mode?: string }) {
+      const client = previous.call(db, name, options)
+      const mode = options?.mode ?? 'dual'
+      return new Proxy(client, {
+        get(target, prop) {
+          const value = Reflect.get(target, prop, target)
+          if (typeof prop === 'string' && QUERY_METHODS.has(prop) && typeof value === 'function') {
+            return (...args: unknown[]) => {
+              seen.push({ op, mode })
+              return value.apply(target, args)
+            }
+          }
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+    }
+    const tree = memoryScopeTree()
+    const org = { type: 'organization', uuid: uuidv7() }
+    await tree.attach(org, APP_SCOPE)
+    const subject = { type: 'users', uuid: uuidv7() }
+    const outbox = sqlScopeOutbox({ requireTransaction: false })
+    const operations: Array<[string, () => Promise<unknown>]> = [
+      ['readFreezeRow', () => readFreezeRow()],
+      [
+        'acquire/renew/releaseFreeze',
+        async () => {
+          const token = await acquireFreeze({ reason: 'e3a', holder: 'platform:1:e3a', untilMs: Date.now() + 60_000, nowMs: Date.now() })
+          assert.isNotNull(token, 'montaje: el freeze se toma')
+          await renewFreeze(token!, { untilMs: Date.now() + 60_000, nowMs: Date.now() })
+          await releaseFreeze(token!, { nowMs: Date.now() })
+        },
+      ],
+      ['readAuthzCatalogVersion', () => readAuthzCatalogVersion()],
+      ['CatalogCache.view (versión + carga)', () => new CatalogCache({ driver: 'e3a' }).view()],
+      ['readLocalRoles', () => readLocalRoles()],
+      [
+        'database grant/deny/revoke/removeDeny sin transacción',
+        async () => {
+          const driver = new DatabaseAuthorizationDriver({ resolveChain: resolveChainFrom(tree) })
+          await driver.grant(subject, 'org-editor', org)
+          await driver.grant(subject, 'org-editor', org)
+          await driver.deny(subject, 'docs:read', org)
+          await driver.deny(subject, 'docs:read', org)
+          await driver.removeDeny(subject, 'docs:read', org)
+          await driver.revoke(subject, 'org-editor', org)
+        },
+      ],
+      [
+        'outbox pending/earlierPending/dead/laterApplied/requeue',
+        async () => {
+          await outbox.pending(10)
+          await outbox.earlierPending!(1_000_000, [org])
+          await outbox.dead!(10)
+          await outbox.laterApplied!(0, [org], 10)
+          await outbox.requeue!([1_000_000]).catch(() => undefined)
+        },
+      ],
+    ]
+    try {
+      for (const [name, run] of operations) {
+        op = name
+        await run()
+      }
+    } finally {
+      if (hadOwn) (db as any).connection = previous
+      else delete (db as any).connection
+    }
+    for (const [name] of operations) {
+      const mine = seen.filter((s) => s.op === name)
+      assert.isAbove(mine.filter((s) => s.mode === 'write').length, 0, red(`${name}: ninguna consulta por la conexión de ESCRITURA`))
+      assert.deepEqual(
+        mine.filter((s) => s.mode !== 'write').map((s) => s.mode),
+        [],
+        red(`${name}: consultas por un cliente pedido sin mode: 'write' (dual ⇒ con replicas, la réplica)`)
+      )
+    }
+  }).timeout(TEST_TIMEOUT)
+})
+
+/* ════════════════════════════════════════════════════════════════════════
  * Rotación 2 · cierre 3 — `database.decision.snapshot` (L12, 4.ª aparición: la primera en `database`)
  * ════════════════════════════════════════════════════════════════════════ */
 

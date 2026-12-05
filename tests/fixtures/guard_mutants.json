@@ -8186,5 +8186,147 @@
       "database"
     ],
     "note": "una operación NUEVA del driver de relaciones sin clasificar nace roja con su nombre (reflexión)"
+  },
+  {
+    "id": "authority.helper-no-mode",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/shared/authority_client.ts",
+    "find": "  return lucid.connection(connectionName ?? lucid.primaryConnectionName, { mode: 'write' })\n",
+    "replace": "  return lucid.connection(connectionName ?? lucid.primaryConnectionName)\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3a · el ayudante sin mode: todo sitio de autoridad vuelve a dual (con replicas, la réplica)"
+  },
+  {
+    "id": "authority.freeze-read-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/freeze.ts",
+    "find": "await freezeSql(driver, 'freeze.read', timeoutMs, () =>\n    authorityClient(db)\n",
+    "replace": "await freezeSql(driver, 'freeze.read', timeoutMs, () =>\n    db\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3a · la barrera vuelve a leer por db en dual (repro PG/MySQL: replicas_authority (a) y (d))"
+  },
+  {
+    "id": "authority.freeze-update-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/freeze.ts",
+    "find": "await freezeSql(driver, 'freeze.acquire', timeoutMs, () =>\n    authorityClient(db)\n",
+    "replace": "await freezeSql(driver, 'freeze.acquire', timeoutMs, () =>\n    db\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3a · el UPDATE condicional del acquire vuelve a db (un UPDATE ya iba a la principal; coherencia del punto de paso)"
+  },
+  {
+    "id": "authority.catalog-version-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/catalog/catalog_cache.ts",
+    "find": "  const client = options.client ?? authorityClient(db)\n",
+    "replace": "  const client = options.client ?? db\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3a · la versión del catálogo vuelve a db en dual (repro PG/MySQL: replicas_authority (b1))"
+  },
+  {
+    "id": "authority.catalog-load-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/catalog/catalog_cache.ts",
+    "find": "    const authority = authorityClient(db)\n",
+    "replace": "    const authority = db\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3a · la carga del catálogo vuelve a db en dual (repro PG/MySQL: replicas_authority (b2))"
+  },
+  {
+    "id": "authority.local-roles-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/catalog/catalog_cache.ts",
+    "find": "'catalog.localRoles', timeoutMs, () =>\n    authorityClient(db)\n",
+    "replace": "'catalog.localRoles', timeoutMs, () =>\n    db\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3a · readLocalRoles (decide qué purga prune-orphans) vuelve a db en dual"
+  },
+  {
+    "id": "authority.writer-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/drivers/database_driver.ts",
+    "find": "return { client: authorityClient(db), external: false }",
+    "replace": "return { client: db, external: false }",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database"
+    ],
+    "note": "E3a · writer() sin transacción vuelve a db: el «¿ya existe?» de grant/deny lee la réplica (GRAVE 1; repro PG/MySQL: replicas_authority (c))"
+  },
+  {
+    "id": "authority.outbox-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/scope_outbox.ts",
+    "find": "  const on = (client: any) => (client === database ? authorityClient(connection ? db : database, connection) : client)\n",
+    "replace": "  const on = (client: any) => (connection && client === database ? (db.connection(connection) as any) : client)\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3a · la outbox vuelve a dual (repro PG/MySQL: replicas_authority (e1) y (e2))"
   }
 ]

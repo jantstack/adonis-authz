@@ -1146,6 +1146,30 @@ export const GUARD_PROPERTIES: GuardProperty[] = [
     ],
   },
   {
+    // E3a · 2.5.2 (encargo «la autoridad, siempre de la conexión de escritura»; revisión del encargo GRAVE 1/3, MEDIO 4):
+    // con `replicas` en la conexión de Lucid, un `QueryClient` sin `mode` es `'dual'` y toda lectura va a la RÉPLICA. Las
+    // lecturas que deciden si se puede escribir van por UN punto de paso (`authorityClient`, modo `'write'`). Caso de FUENTE
+    // (los sitios de autoridad, sin `db.from(`/`db.connection(` sin modo/`?? db`) + caso que ESPÍA el `mode` con que se pide
+    // la conexión (corre en SQLite: aquí no hay réplica, así que lo que se juzga es el modo pedido). Los casos con réplica
+    // de verdad viven en `tests/replicas_authority.spec.ts` (PG/MySQL).
+    id: 'authority.write-connection',
+    fga: false,
+    title:
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual",
+    point:
+      'src/shared/authority_client.ts · authorityClient (punto de paso único) vía src/freeze.ts (readFreezeRow, acquireFreezeOutcome, renewFreeze, releaseFreeze), src/catalog/catalog_cache.ts (readAuthzCatalogVersion, readLocalRoles, CatalogCache #load), src/drivers/database_driver.ts · writer() (rama sin transacción) y src/scope_outbox.ts · on()',
+    mutants: [
+      'authority.helper-no-mode',
+      'authority.freeze-read-dual',
+      'authority.freeze-update-dual',
+      'authority.catalog-version-dual',
+      'authority.catalog-load-dual',
+      'authority.local-roles-dual',
+      'authority.writer-dual',
+      'authority.outbox-dual',
+    ],
+  },
+  {
     // Rotación 2 · cierre 3 (firma del dueño 2026-10-22, «(rotación 2 · cierre 3 · lector rasgado de database)»): la 4.ª
     // aparición del linaje L12 «lector rasgado», la primera en `database` (`authorize` leía denies y asignaciones en dos
     // sentencias; las composiciones del manager, en dos métodos del puerto). No se parchea (CLAUDE.md §5 (d)): propiedad
