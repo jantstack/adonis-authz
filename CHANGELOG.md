@@ -1,5 +1,51 @@
 # Changelog
 
+## [2.5.2] — 2026-12-05
+
+### Replicas · the authority is always read from the write connection
+
+**Problem.** In Lucid a `QueryClient` asked for without a `mode` is `'dual'`, and its runner sends every query that
+does not write to the read client: with `replicas` declared on the connection, to a **read replica**. The package read
+its authority that way — the freeze row, the catalog version and the catalog load, the "does it already exist?" of a
+`database` write without `{ transaction }`, and the tree outbox — so on a replicated connection a copy that had not
+caught up yet decided writes on the primary. Reproduced on PostgreSQL and MySQL with a lagging replica: a `grant` and a
+`relate` went through while the primary was frozen; a role just defined on the primary was `E_AUTHZ_UNKNOWN_ROLE`
+(through the version and through the load); a `deny` was not written because the replica still showed the one the
+primary had just removed; the relay re-applied an outbox entry already applied; and `requeueScopeChanges` answered
+`E_AUTHZ_CONFIG` instead of `E_AUTHZ_REQUEUE_REFUSED`. Without `replicas` none of this happens: the read client *is*
+the write client.
+
+**Decision.** One internal helper (`src/shared/authority_client.ts`) asks Lucid for the connection with
+`{ mode: 'write' }`, and every authority read goes through it: `readFreezeRow`, `acquireFreeze`, `renewFreeze` and
+`releaseFreeze` (still under the freeze's single total deadline), `readAuthzCatalogVersion`, the catalog load,
+`readLocalRoles`, the `database` driver's write without `{ transaction }` and the outbox's own reads. A new guard
+property, `authority.write-connection`, pins it twice: in the source (each site goes through the helper) and with a spy
+on `db.connection` that counts, per operation, at least one query on the write connection and zero on any other mode;
+8 new mutants (`tests/fixtures/guard_mutants.json`) undo it site by site and each one turns a case red. Its twin in
+relations needs nothing new: their barrier is `readFreezeRow`, and their writes without `{ transaction }` already ran in
+an internal transaction, which Lucid always opens on the write client.
+
+**What does NOT change, and why.**
+- **The fact reads of a decision stay where they were.** `authorize`/`authorizeMany` and the `list*` reads, with their
+  catalog joins (and the relations reads of `database`), still go through the `'dual'` client and, with `replicas`, read
+  the replica and its lag — a decision is a read, and moving it would load the primary with every question. Declared in
+  [Limits](README.md#limits).
+- **Reads that decide writes and are NOT in this release**, declared: `countRoleAssignments`, the existence check of
+  `purgeRole`, the destination reads of `authz:reconcile`, the relations reconcile, `diffAuthzCatalog` and
+  `checkRelationsConfigDenyReach`. The `openfga` driver (experimental) is not touched either.
+- **The pool rule is the same rule.** `{ transaction }` still requires a pool of at least 2; with `replicas`, the pool
+  that counts is the one of `replicas.write`, where the authority now reads.
+- **No new option, no API change, no new export.** `readAuthzCatalogVersion` (public) keeps its signature; what changes
+  is its default: without `client` it now reads from the write connection. An explicit `client` is used as given.
+- **Without `replicas` nothing moves**: same client, same knex, same pool — the connection count with a pool of 1 is
+  the one of 2.5.1.
+
+**The cost, declared.** With `replicas`, the catalog-version `SELECT` that each question runs to validate the memo now
+goes to the primary. `catalogRevalidate: { everyMs }` bounds how often it runs.
+
+Cases in `tests/replicas_authority.spec.ts` (7, PostgreSQL and MySQL; a scratch database plays the lagging replica),
+each one seen red before the change, plus one case of the guard surface. No existing assert changed.
+
 ## [2.5.1] — 2026-11-17
 
 ### Relations · `objectTypes: []` is a valid config: the built-in `group#member` alone
