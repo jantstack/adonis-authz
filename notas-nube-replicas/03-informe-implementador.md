@@ -266,3 +266,69 @@ Ninguno cambiado. Solo se ha añadido:
 - la exportación pre-E3a, borrada;
 - `authority_client.ts`, restaurado tras la mutación a mano (`cmp`);
 - sin commit.
+
+---
+
+## Ronda A1 (A1 cerrado dentro de 2.5.2, firmado por José) — modelo: opus
+
+### Punto 1 · la delegación lee roles y denies de la ESCRITURA
+- Parámetro opcional `{ authority?: boolean }` en el puerto (`src/types.ts:559` listDenies, `:710` rolesInChain, `:733` readSnapshot, `:1731` `ScopeDescendantsResolver`).
+- `database_driver.ts:399` `factsFrom(authority)` → `authorityClient(db)` o `db`; `:407` `authorityFactsView` (vista `Object.create` con `factsAuthority = true`, campo `:535`). `rolesInChain` (`:1183`), `listDenies` (`:1336`) y `readSnapshot` (`:1374`) se desvían a la vista si `authority === true`; las tres piezas SQL leen `factsFrom(this.factsAuthority)`.
+- `manager.ts:132` `WRITE_DECIDING_PRIMITIVES = {defineScopedRole, updateScopedRole}`; `#decisionFacts` (`:3364`, `:3373`) pasa `{ authority: true }` a `readSnapshot` o al fallback (`#readRoles` + `listDenies`). update solo-nombre `:3607`, delete `:3694`, nivel `:4145` → `#descendantsOrDegrade(..., true)`.
+- `sql_descendants.ts:152`: con `authority` usa `authorityClient(database, connectionName)`; `sqlScopeEdges` intacto.
+- **Separación:** `authorize`, `authorizeMany`, `list*`, `effectivePermissions`, `authorizedScopes` NO pasan el parámetro (la forma de llamada es idéntica a la previa) ⇒ siguen `dual`. No se toca el cliente compartido.
+- **Transacción:** la delegación rechaza `{ transaction }` (`#assertNoTransaction`), así que la autoridad nunca compite con un trx del llamante; si hay transacción global de Lucid abierta, `authorityClient` la usa (igual que freeze y catálogo).
+
+### Punto 2 (sin firma; aplicados, ninguno toca `authorize`)
+- (a) `countRoleAssignments` `database_driver.ts:1483`.
+- (b) existencia de `purgeRole` `:1447`.
+- (c) destino de `reconcile --to=database` `eachReconcileRow` `:1844`.
+
+### Punto 3 · BAJO
+`tests/guard_surface.spec.ts:5861`: `authorityClient(other.db.connection(n)).mode === 'write'` y su conexión cruda es la del otro Database. Mutante `authority.helper-foreign-mode-dual` (`authority_client.ts:34`).
+
+### Rojos vistos (pg y mysql, idénticos): 8 fallos / 10 verdes
+(g1) define tras revoke en principal: «ESCRIBIÓ: expected undefined to equal 422»; (g2) deny solo en principal: «expected undefined to equal 'E_AUTHZ_PERMISSION_NOT_DELEGABLE'»; (g3) update: «…'E_AUTHZ_RANK_EXCEEDED'»; (g4) delete: «expected 'E_AUTHZ_UNKNOWN_ROLE' to equal 'E_AUTHZ_RANK_EXCEEDED'»; (g5) nivel: «ESCRIBIÓ»; (i) «expected [ +0 ] to deeply equal [ 1 ]»; (j) «E_AUTHZ_UNKNOWN_ROLE»; (k) `{"written":1,"unchanged":0}`. (p) pin, verde. Tras el fix: 18/18 pg y mysql.
+
+### Mutantes nuevos (461 → 473, propiedad `authority.write-connection`), todos mueren en `guard_surface.spec.ts` en SQLite (12/12 con `--only`)
+| mutante | réplica que cae a mano (pg y mysql) |
+|---|---|
+| delegation-facts-view-dual | g1–g4 |
+| facts-from-dual | g1–g4 |
+| decision-facts-forced-write | p |
+| delegation-manager-flag | g1 g2 g3 |
+| delete-roles-flag | g4 |
+| update-roles-flag | g3 |
+| level-check-flag | g5 |
+| descendants-dual | g5 |
+| count-assignments-dual | i |
+| purge-role-exists-dual | j |
+| reconcile-destination-dual | k |
+| helper-foreign-mode-dual | ninguno (solo la aserción de guardia; el otro Database no tiene réplicas) |
+
+### Puertas (antes → después)
+| puerta | antes | después |
+|---|---|---|
+| typecheck | limpio | limpio |
+| `:memory:` | 2371/15 skip | 2371/24 skip |
+| sqlite-file | 2395/15 | 2395/24 |
+| pg | 2508 + 1 fail + 5 | 2517 + 1 fail (P13) + 5 |
+| mysql | 2533 + 1 fail + 5 | 2542 + 1 fail (P13) + 5 (1.ª pasada: P13 + F-05, R-17, B3, R-15 colaterales; repetida una vez) |
+| guard mutants | 461/461 · 422/422 | 473/473 · 434/434 |
+| flag | 47/47 +1 pend. | 47/47 +1 pend. |
+| purity / build | verde | verde / exit 0 |
+
+### NO aplicado
+Composición de slugs de `listRoles` en drivers de terceros; `resolveChain` y `descendantsOf` del consumidor (no ven el parámetro); drivers que ignoren `authority`. Declarado en CHANGELOG.
+
+### PROVISIONAL / deducido
+Los colaterales de mysql como derrame del P13 (visto antes de E3a, no probado aquí); la «réplica» de scratch no es replicación real; fecha del CHANGELOG 2026-12-05 sin tocar.
+
+### CLAUDE.md (no editado)
+Las firmas del puerto no mencionan el parámetro `authority`; línea 44 (policy vía `readSnapshot`) sigue cierta pero no dice de qué conexión; invariante 14 inexacto con réplicas (nota B4 previa).
+
+### Ficheros
+`CHANGELOG.md`, `README.md`, `src/drivers/database_driver.ts`, `src/manager.ts`, `src/sql_descendants.ts`, `src/types.ts`, `tests/fixtures/guard_manifest.ts`, `tests/fixtures/guard_mutants.json`, `tests/guard_surface.spec.ts`, `tests/replicas_authority.spec.ts`. Limpieza: sin procesos, 0 bases `authz*`, sin `tests/zz_*`, sin commit.
+
+### Corrección tras el reataque de A1 (B1, B3; B2 sin arreglar) — opus
+Sin tocar `src/` (`git diff 069a7c0 -- src` vacío). `PIN_DUAL` amplía a `authorizeMany` y `authorizedScopes` (con `sqlDescendantsOf`; su recorrido también en dual) en `tests/guard_surface.spec.ts:5816/5853/5898`; unit en el árbol de `resolveChain` `:5681`. Mutantes `authority.authorized-scopes-forced-write` y `authority.effective-permissions-forced-write` (475). (p) amplía con `authorizeMany` y `authorizedScopes` (`tests/replicas_authority.spec.ts:623/632`); con `'authorizedScopes'` en el conjunto (copia scratch) cae (p) en pg. README:207 y fila de Limits (`resolveChain`). Puertas: typecheck limpio; guard_surface 299/299 en ambos SQLite; corredor 475/475 en ambos; réplica 18/18 pg y mysql; `:memory:` 2371/24 skip.
