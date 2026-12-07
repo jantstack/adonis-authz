@@ -1174,6 +1174,8 @@ export const GUARD_PROPERTIES: GuardProperty[] = [
       'authority.facts-from-dual',
       'authority.decision-facts-forced-write',
       'authority.delegation-manager-flag',
+      'authority.authorized-scopes-forced-write',
+      'authority.effective-permissions-forced-write',
       'authority.delete-roles-flag',
       'authority.update-roles-flag',
       'authority.level-check-flag',

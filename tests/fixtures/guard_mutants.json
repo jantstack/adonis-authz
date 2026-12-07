@@ -8450,6 +8450,42 @@
     "note": "Ronda A1 · el manager no pide autoridad a readSnapshot en defineScopedRole/updateScopedRole (repro (g1), (g2), (g3))"
   },
   {
+    "id": "authority.authorized-scopes-forced-write",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/manager.ts",
+    "find": "new Set(['defineScopedRole', 'updateScopedRole'])",
+    "replace": "new Set(['defineScopedRole', 'updateScopedRole', 'authorizedScopes'])",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "Reataque A1 (B1) · authorizedScopes pasaría a pedir sus hechos de la escritura (repro (p): authorizedScopes)"
+  },
+  {
+    "id": "authority.effective-permissions-forced-write",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/manager.ts",
+    "find": "new Set(['defineScopedRole', 'updateScopedRole'])",
+    "replace": "new Set(['defineScopedRole', 'updateScopedRole', 'effectivePermissions'])",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "Reataque A1 (B1) · effectivePermissions pasaría a pedir sus hechos de la escritura (repro (p))"
+  },
+  {
     "id": "authority.delete-roles-flag",
     "properties": [
       "authority.write-connection"

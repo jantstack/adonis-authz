@@ -5677,9 +5677,12 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
     const a1Tree = memoryScopeTree()
     const a1Org = { type: 'organization', uuid: uuidv7() }
     await a1Tree.attach(a1Org, APP_SCOPE)
+    // Reataque A1 (B1): la unit cuelga también del árbol de `resolveChain` (authorizedScopes exige que los dos coincidan).
+    const a1Unit = { type: 'unit', uuid: uuidv7() }
+    await a1Tree.attach(a1Unit, a1Org)
     await db.table(A1_SCOPES).insert([
       { uuid: a1Org.uuid, type: a1Org.type, parent_uuid: null },
-      { uuid: uuidv7(), type: 'unit', parent_uuid: a1Org.uuid },
+      { uuid: a1Unit.uuid, type: 'unit', parent_uuid: a1Org.uuid },
     ])
     const a1Driver = new DatabaseAuthorizationDriver({ resolveChain: resolveChainFrom(a1Tree) })
     const a1 = new AuthorizationManager({
@@ -5810,7 +5813,7 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
     // (barrera y versión) y `authz_scope_outbox` (la cola). Un sitio nuevo que lea cualquiera de las dos en dual —en el
     // manager, en un driver, donde sea— sale aquí aunque no esté en AUTHORITY_SITES.
     const E2E = 'punta a punta: grant, deny, relate, scopes.attached con outbox y relevo'
-    const PIN_DUAL = 'lo que NO cambia: authorize, listScopes y effectivePermissions leen sus hechos en dual'
+    const PIN_DUAL = 'lo que NO cambia: authorize, authorizeMany, listScopes, effectivePermissions y authorizedScopes (con descendantsOf) leen sus hechos en dual'
     const AUTHORITY_TABLES = new Set(['authz_catalog_version', 'authz_scope_outbox'])
     try {
       for (const [name, run] of operations) {
@@ -5845,6 +5848,11 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
       await a1.authorize(a1Admin, 'docs:read', a1Org)
       await a1.listScopes(a1Admin, 'docs:read')
       await a1.effectivePermissions(a1Admin, a1Org)
+      // Reataque de la ronda A1 (B1): `authorizeMany` y `authorizedScopes` (este, con `sqlDescendantsOf`) tampoco cambian;
+      // meter 'authorizedScopes' en WRITE_DECIDING_PRIMITIVES seguía verde.
+      await a1.authorizeMany(a1Admin, 'docs:read', [a1Org, APP_SCOPE])
+      const a1Scoped = await a1.authorizedScopes(a1Admin, 'docs:read', 'unit')
+      assert.deepEqual(a1Scoped, { kind: 'some', scopes: [a1Unit] }, 'montaje: authorizedScopes encuentra la unit bajo la org del admin')
     } finally {
       if (hadOwn) (db as any).connection = previous
       else delete (db as any).connection
@@ -5884,6 +5892,15 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
       [...new Set(pinFacts.map((s) => s.mode))],
       ['dual'],
       red(`${PIN_DUAL}: una lectura de DECISIÓN pasó a la conexión de escritura (2.5.2 no cambia authorize/list*)`)
+    )
+    // Reataque de la ronda A1 (B1): el recorrido de `descendantsOf` de `authorizedScopes` también sigue en dual (solo el
+    // chequeo de NIVEL de la delegación lo pide de la escritura).
+    const pinTree = seen.filter((s) => s.op === PIN_DUAL && s.table !== undefined && s.table.includes(A1_SCOPES))
+    assert.isAbove(pinTree.length, 0, 'meta: el espía ve el recorrido de descendantsOf de authorizedScopes')
+    assert.deepEqual(
+      [...new Set(pinTree.map((s) => s.mode))],
+      ['dual'],
+      red(`${PIN_DUAL}: el descendantsOf de authorizedScopes pasó a la conexión de escritura (solo el NIVEL de la delegación la usa)`)
     )
     const e2eSeen = seen.filter((s) => s.op === E2E)
     const e2eAuthority = e2eSeen.filter((s) => s.table !== undefined && AUTHORITY_TABLES.has(s.table))

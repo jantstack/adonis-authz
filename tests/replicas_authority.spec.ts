@@ -608,7 +608,7 @@ test.group('E3a · ronda A1 · la DELEGACIÓN y las lecturas que deciden escritu
 
   test('(p) lo que NO cambia: authorize y listScopes siguen leyendo los HECHOS de la réplica (un revoke en la principal todavía concede durante el retraso)', async ({ assert }) => {
     await withReplica(async (bases) => {
-      const { manager, tree } = databaseWorker()
+      const { manager, driver, tree } = databaseWorker()
       const org = { type: 'organization', uuid: uuidv7() }
       await tree.attach(org, APP_SCOPE)
       const holder = { type: 'users', uuid: uuidv7() }
@@ -618,6 +618,21 @@ test.group('E3a · ronda A1 · la DELEGACIÓN y las lecturas que deciden escritu
       assert.lengthOf(await bases.primary.from('authz_assignments').where('holder_uuid', holder.uuid).select('uuid'), 0, 'montaje: revocado en la principal')
       assert.isTrue(await manager.authorize(holder, 'docs:read', org), 'authorize dejó de leer los hechos de la réplica (2.5.2 no cambia las lecturas de decisión)')
       assert.deepEqual(await manager.listScopes(holder, 'docs:read'), [org], 'listScopes dejó de leer los hechos de la réplica')
+      // Reataque de la ronda A1 (B1): authorizeMany y authorizedScopes tampoco cambian (meter 'authorizedScopes' en
+      // WRITE_DECIDING_PRIMITIVES seguía verde). El mismo driver, con un descendantsOf para authorizedScopes.
+      assert.deepEqual(await manager.authorizeMany(holder, 'docs:read', [org]), [true], 'authorizeMany dejó de leer los hechos de la réplica')
+      const withDescendants = new AuthorizationManager({
+        default: 'database',
+        drivers: { database: () => driver },
+        holderTypes: HOLDERS,
+        scopes: { resolveChain: resolveChainFrom(tree), descendantsOf: async () => [] },
+        warnOnOptInSecurity: false,
+      } as any)
+      assert.deepEqual(
+        await withDescendants.authorizedScopes(holder, 'docs:read', 'organization'),
+        { kind: 'some', scopes: [org] },
+        'authorizedScopes dejó de leer los hechos de la réplica'
+      )
     })
   })
     .skip(ON_SQLITE, SQLITE_WHY)
