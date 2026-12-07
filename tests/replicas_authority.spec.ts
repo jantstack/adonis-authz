@@ -30,6 +30,7 @@ import { DatabaseRelationsDriver } from '../src/drivers/database_relations_drive
 import { syncAuthzCatalog } from '../src/catalog/catalog.js'
 import { withAuthzCatalogWrite } from '../src/catalog/catalog_cache.js'
 import { sqlScopeOutbox } from '../src/scope_outbox.js'
+import { sqlDescendantsOf } from '../src/sql_descendants.js'
 import { memoryScopeTree, resolveChainFrom } from '../src/testing/main.js'
 import { contractRelationsConfig } from '../src/testing/relations_contract.js'
 import { APP_SCOPE } from '../src/types.js'
@@ -382,6 +383,241 @@ test.group('E3a · réplicas · la autoridad se lee de la conexión de ESCRITURA
       )
       const [after] = await primary.from('authz_scope_outbox').where('id', rows[0].id).select('attempts')
       assert.equal(Number(after.attempts), maxAttempts, 'la entrada aparcada se reencoló en la principal (el moved viejo se reaplicaría tras el nuevo)')
+    })
+  })
+    .skip(ON_SQLITE, SQLITE_WHY)
+    .timeout(TIMEOUT)
+})
+
+/* ════════════════════════════════════════════════════════════════════════
+ * Ronda A1 (decisión de José: dentro de 2.5.2) — la DELEGACIÓN de roles locales y las otras lecturas que deciden una
+ * escritura (`countRoleAssignments`, la existencia de `purgeRole`, las lecturas de destino de `reconcile --to=database`)
+ * leen de la conexión de ESCRITURA. `authorize` y los `list*` siguen en dual (se fija abajo, caso (p)).
+ * ════════════════════════════════════════════════════════════════════════ */
+
+const DELEGABLE = ['docs:read', 'docs:write']
+const DELEGATION_CATALOG = {
+  permissions: [{ slug: 'docs:read' }, { slug: 'docs:write' }],
+  roles: [
+    { slug: 'org-editor', scopeType: 'organization', permissions: ['docs:read'] },
+    { slug: 'org-admin', scopeType: 'organization', rank: 50, permissions: DELEGABLE },
+  ],
+}
+
+/** Copia a la réplica las filas de `table` que casan con `where` en la principal (la réplica «las vio llegar»). */
+async function mirror(primary: any, replica: any, table: string, where: Record<string, unknown>): Promise<number> {
+  const rows: any[] = await primary.from(table).where(where).select('*')
+  for (const row of rows) await replica.table(table).insert(row)
+  return rows.length
+}
+
+/** El admin con `org-admin` en `org`, en la principal y COPIADO a la réplica (las dos al día). */
+async function adminInBoth(manager: AuthorizationManager, bases: Replica, org: { type: string; uuid: string }) {
+  const admin = { type: 'users', uuid: uuidv7() }
+  await manager.grant(admin, 'org-admin', org)
+  const copied = await mirror(bases.primary, bases.replica, 'authz_assignments', { holder_uuid: admin.uuid })
+  if (copied !== 1) throw new Error(`montaje: se esperaba 1 asignación del admin, hay ${copied}`)
+  return admin
+}
+
+test.group('E3a · ronda A1 · la DELEGACIÓN y las lecturas que deciden escrituras leen de la ESCRITURA (PG/MySQL)', (group) => {
+  group.each.setup(async () => {
+    await cleanAuthzTables()
+    await syncAuthzCatalog(DELEGATION_CATALOG)
+    return async () => {
+      await cleanAuthzTables()
+    }
+  })
+
+  test('(g1) defineScopedRole: el admin pierde org-admin en la PRINCIPAL y la réplica aún no se ha enterado ⇒ 422 y NADA escrito', async ({ assert }) => {
+    await withReplica(async (bases) => {
+      const { manager, tree } = databaseWorker({ delegablePermissions: DELEGABLE })
+      const org = { type: 'organization', uuid: uuidv7() }
+      await tree.attach(org, APP_SCOPE)
+      const admin = await adminInBoth(manager, bases, org)
+      await manager.revoke(admin, 'org-admin', org)
+      assert.lengthOf(await bases.replica.from('authz_assignments').where('holder_uuid', admin.uuid).select('uuid'), 1, 'montaje: la réplica va retrasada')
+      const error = await caught(() =>
+        manager.defineScopedRole(admin, org, { slug: 'e3a-lead', scopeType: 'organization', rank: 10, permissions: ['docs:read'] } as any)
+      )
+      assert.equal(error?.status, 422, `defineScopedRole delegó con los roles de la RÉPLICA (el admin ya no los tiene en la principal): ${error?.code ?? 'ESCRIBIÓ'}`)
+      assert.include(['E_AUTHZ_PERMISSION_NOT_DELEGABLE', 'E_AUTHZ_RANK_EXCEEDED'], error?.code)
+      assert.lengthOf(await bases.primary.from('authz_roles').where('slug', 'e3a-lead').select('uuid'), 0, 'el rol se escribió en la principal')
+    })
+  })
+    .skip(ON_SQLITE, SQLITE_WHY)
+    .timeout(TIMEOUT)
+
+  test('(g2) defineScopedRole: un deny reciente SOLO en la principal (docs:write) ⇒ 422 E_AUTHZ_PERMISSION_NOT_DELEGABLE y NADA escrito', async ({ assert }) => {
+    await withReplica(async (bases) => {
+      const { manager, tree } = databaseWorker({ delegablePermissions: DELEGABLE })
+      const org = { type: 'organization', uuid: uuidv7() }
+      await tree.attach(org, APP_SCOPE)
+      const admin = await adminInBoth(manager, bases, org)
+      await manager.deny(admin, 'docs:write', org)
+      assert.lengthOf(await bases.replica.from('authz_denies').where('holder_uuid', admin.uuid).select('uuid'), 0, 'montaje: la réplica no tiene el deny')
+      const error = await caught(() =>
+        manager.defineScopedRole(admin, org, { slug: 'e3a-writer', scopeType: 'organization', rank: 10, permissions: ['docs:write'] } as any)
+      )
+      assert.equal(error?.code, 'E_AUTHZ_PERMISSION_NOT_DELEGABLE', `defineScopedRole delegó un permiso DENEGADO en la principal (leyó los denies de la réplica): ${error?.code ?? 'ESCRIBIÓ'}`)
+      assert.lengthOf(await bases.primary.from('authz_roles').where('slug', 'e3a-writer').select('uuid'), 0, 'el rol se escribió en la principal')
+    })
+  })
+    .skip(ON_SQLITE, SQLITE_WHY)
+    .timeout(TIMEOUT)
+
+  test('(g3) updateScopedRole (con permisos: la foto; y solo el nombre: rolesInChain): el admin pierde org-admin en la principal ⇒ 422 E_AUTHZ_RANK_EXCEEDED y el rol NO cambia', async ({ assert }) => {
+    await withReplica(async (bases) => {
+      const { manager, tree } = databaseWorker({ delegablePermissions: DELEGABLE })
+      const org = { type: 'organization', uuid: uuidv7() }
+      await tree.attach(org, APP_SCOPE)
+      const admin = await adminInBoth(manager, bases, org)
+      const role = await manager.defineScopedRole(admin, org, { slug: 'e3a-upd', scopeType: 'organization', rank: 10, permissions: ['docs:read'] } as any)
+      await manager.revoke(admin, 'org-admin', org)
+      const withPermissions = await caught(() => manager.updateScopedRole(admin, role.uuid, { permissions: ['docs:read', 'docs:write'] }))
+      assert.equal(withPermissions?.code, 'E_AUTHZ_RANK_EXCEEDED', `updateScopedRole (permisos) decidió con los roles de la RÉPLICA: ${withPermissions?.code ?? 'ESCRIBIÓ'}`)
+      const nameOnly = await caught(() => manager.updateScopedRole(admin, role.uuid, { name: 'renombrado' } as any))
+      assert.equal(nameOnly?.code, 'E_AUTHZ_RANK_EXCEEDED', `updateScopedRole (nombre) decidió con los roles de la RÉPLICA: ${nameOnly?.code ?? 'ESCRIBIÓ'}`)
+      const links: any[] = await bases.primary.from('authz_role_permissions').where('role_uuid', role.uuid).select('uuid')
+      assert.lengthOf(links, 1, 'los permisos del rol cambiaron en la principal')
+      const [row] = await bases.primary.from('authz_roles').where('uuid', role.uuid).select('name')
+      assert.notEqual(row.name, 'renombrado', 'el rol se renombró en la principal')
+    })
+  })
+    .skip(ON_SQLITE, SQLITE_WHY)
+    .timeout(TIMEOUT)
+
+  test('(g4) deleteScopedRole: el admin pierde org-admin en la principal ⇒ 422 E_AUTHZ_RANK_EXCEEDED y el rol sigue', async ({ assert }) => {
+    await withReplica(async (bases) => {
+      const { manager, tree } = databaseWorker({ delegablePermissions: DELEGABLE })
+      const org = { type: 'organization', uuid: uuidv7() }
+      await tree.attach(org, APP_SCOPE)
+      const admin = await adminInBoth(manager, bases, org)
+      const role = await manager.defineScopedRole(admin, org, { slug: 'e3a-del', scopeType: 'organization', rank: 10, permissions: ['docs:read'] } as any)
+      await manager.revoke(admin, 'org-admin', org)
+      const error = await caught(() => manager.deleteScopedRole(admin, role.uuid))
+      assert.equal(error?.code, 'E_AUTHZ_RANK_EXCEEDED', `deleteScopedRole decidió con los roles de la RÉPLICA: ${error?.code ?? 'BORRÓ'}`)
+      assert.lengthOf(await bases.primary.from('authz_roles').where('uuid', role.uuid).select('uuid'), 1, 'el rol se purgó en la principal')
+    })
+  })
+    .skip(ON_SQLITE, SQLITE_WHY)
+    .timeout(TIMEOUT)
+
+  test('(g5) el NIVEL bajo el owner (sqlDescendantsOf): la unit ya no cuelga de la org en la principal y la réplica aún la ve ⇒ 422 E_AUTHZ_ROLE_LEVEL_ABOVE_OWNER y NADA escrito', async ({ assert }) => {
+    const table = 'e3a_scopes'
+    const create = async (client: any) => {
+      await client.schema.createTable(table, (t: any) => {
+        t.string('uuid', 64).primary()
+        t.string('type', 20).notNullable()
+        t.string('parent_uuid', 64).nullable()
+      })
+    }
+    await create(db.connection())
+    try {
+      await withReplica(async (bases) => {
+        await create(bases.replica.connection())
+        const org = { type: 'organization', uuid: uuidv7() }
+        const unit = { type: 'unit', uuid: uuidv7() }
+        // La principal: la org, y la unit ya movida fuera (sin padre). La réplica: la unit todavía colgando de la org.
+        await bases.primary.table(table).insert([{ uuid: org.uuid, type: org.type, parent_uuid: null }, { uuid: unit.uuid, type: unit.type, parent_uuid: null }])
+        await bases.replica.table(table).insert([{ uuid: org.uuid, type: org.type, parent_uuid: null }, { uuid: unit.uuid, type: unit.type, parent_uuid: org.uuid }])
+        const tree = memoryScopeTree()
+        await tree.attach(org, APP_SCOPE)
+        const driver = new DatabaseAuthorizationDriver({ resolveChain: resolveChainFrom(tree) })
+        const manager = new AuthorizationManager({
+          default: 'database',
+          drivers: { database: () => driver },
+          holderTypes: HOLDERS,
+          scopes: {
+            resolveChain: resolveChainFrom(tree),
+            descendantsOf: sqlDescendantsOf({ table, uuidColumn: 'uuid', parentColumn: 'parent_uuid', typeColumn: 'type' }),
+          },
+          delegablePermissions: DELEGABLE,
+          warnOnOptInSecurity: false,
+        } as any)
+        const admin = await adminInBoth(manager, bases, org)
+        const error = await caught(() =>
+          manager.defineScopedRole(admin, org, { slug: 'e3a-unit', scopeType: 'unit', rank: 10, permissions: ['docs:read'] } as any)
+        )
+        assert.equal(error?.code, 'E_AUTHZ_ROLE_LEVEL_ABOVE_OWNER', `el nivel se juzgó con el árbol de la RÉPLICA: ${error?.code ?? 'ESCRIBIÓ'}`)
+        assert.lengthOf(await bases.primary.from('authz_roles').where('slug', 'e3a-unit').select('uuid'), 0, 'el rol se escribió en la principal')
+      })
+    } finally {
+      await db.connection().schema.dropTableIfExists(table)
+    }
+  })
+    .skip(ON_SQLITE, SQLITE_WHY)
+    .timeout(TIMEOUT)
+
+  test('(i) countRoleAssignments: una asignación que SOLO tiene la principal cuenta (la réplica diría 0: «no concede»)', async ({ assert }) => {
+    await withReplica(async (bases) => {
+      const { manager, driver, tree } = databaseWorker()
+      const org = { type: 'organization', uuid: uuidv7() }
+      await tree.attach(org, APP_SCOPE)
+      await manager.grant({ type: 'users', uuid: uuidv7() }, 'org-editor', org)
+      const [role] = await bases.primary.from('authz_roles').where('slug', 'org-editor').select('uuid')
+      assert.deepEqual(await driver.countRoleAssignments([String(role.uuid)]), [1], 'countRoleAssignments contó en la RÉPLICA (0): prune-orphans diría «no concede»')
+    })
+  })
+    .skip(ON_SQLITE, SQLITE_WHY)
+    .timeout(TIMEOUT)
+
+  test('(j) purgeRole: un rol que SOLO tiene la principal se purga (la réplica diría E_AUTHZ_UNKNOWN_ROLE)', async ({ assert }) => {
+    await withReplica(async (bases) => {
+      const { driver } = databaseWorker()
+      const roleUuid = uuidv7()
+      const now = new Date()
+      await withAuthzCatalogWrite(
+        async (trx) => {
+          await trx.table('authz_roles').insert({ uuid: roleUuid, slug: 'e3a-purge', name: 'e3a-purge', scope_type: 'organization', rank: 0, owner_scope_key: 'global', created_at: now, updated_at: now })
+        },
+        { connection: bases.primary.connectionName }
+      )
+      const error = await caught(() => driver.purgeRole(roleUuid))
+      assert.isNull(error, `purgeRole miró la existencia en la RÉPLICA: ${error?.code ?? ''}`)
+      assert.lengthOf(await bases.primary.from('authz_roles').where('uuid', roleUuid).select('uuid'), 0, 'el rol sigue en la principal')
+    })
+  })
+    .skip(ON_SQLITE, SQLITE_WHY)
+    .timeout(TIMEOUT)
+
+  test('(k) reconcile --to=database (dryRun): el destino se lee de la PRINCIPAL — un hecho que ya está ahí es «unchanged», no «written»', async ({ assert }) => {
+    await withReplica(async (bases) => {
+      const { manager, driver, tree } = databaseWorker()
+      const org = { type: 'organization', uuid: uuidv7() }
+      await tree.attach(org, APP_SCOPE)
+      const holder = { type: 'users', uuid: uuidv7() }
+      await manager.grant(holder, 'org-editor', org)
+      const [role] = await bases.primary.from('authz_roles').where('slug', 'org-editor').select('uuid')
+      const source = {
+        enumerateEdges: async () => ({ edges: [] }),
+        resolveChain: resolveChainFrom(tree),
+        factsOrigin: { name: 'e3a-origen', authzTables: false },
+        facts: async () => ({ facts: [{ kind: 'assignment', holder, scope: org, roleUuid: String(role.uuid), expiresAt: null, detail: 'e3a' }], skipped: [] }),
+      }
+      const report: any = await driver.reconcile(source as any, { dryRun: true })
+      assert.deepInclude(
+        report.phases.facts,
+        { written: 0, unchanged: 1 },
+        `el destino se leyó de la RÉPLICA (no tiene la asignación): ${JSON.stringify(report.phases.facts)}`
+      )
+    })
+  })
+    .skip(ON_SQLITE, SQLITE_WHY)
+    .timeout(TIMEOUT)
+
+  test('(p) lo que NO cambia: authorize y listScopes siguen leyendo los HECHOS de la réplica (un revoke en la principal todavía concede durante el retraso)', async ({ assert }) => {
+    await withReplica(async (bases) => {
+      const { manager, tree } = databaseWorker()
+      const org = { type: 'organization', uuid: uuidv7() }
+      await tree.attach(org, APP_SCOPE)
+      const holder = { type: 'users', uuid: uuidv7() }
+      await manager.grant(holder, 'org-editor', org)
+      await mirror(bases.primary, bases.replica, 'authz_assignments', { holder_uuid: holder.uuid })
+      await manager.revoke(holder, 'org-editor', org)
+      assert.lengthOf(await bases.primary.from('authz_assignments').where('holder_uuid', holder.uuid).select('uuid'), 0, 'montaje: revocado en la principal')
+      assert.isTrue(await manager.authorize(holder, 'docs:read', org), 'authorize dejó de leer los hechos de la réplica (2.5.2 no cambia las lecturas de decisión)')
+      assert.deepEqual(await manager.listScopes(holder, 'docs:read'), [org], 'listScopes dejó de leer los hechos de la réplica')
     })
   })
     .skip(ON_SQLITE, SQLITE_WHY)

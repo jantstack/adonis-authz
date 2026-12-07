@@ -89,6 +89,8 @@ import { reconcileRelations } from '../src/relations/reconcile.js'
 import { checkRelationsConfigDenyReach, saveRelationsConfig } from '../src/relations_config_store.js'
 import { denyReachFindings } from '../src/relations/deny_reach.js'
 import { readAuthzCatalogVersion } from '../src/catalog/catalog_cache.js'
+import { authorityClient } from '../src/shared/authority_client.js'
+import { sqlDescendantsOf } from '../src/sql_descendants.js'
 import { relationsReconcileLines } from '../commands/authz_relations_reconcile.js'
 import { defineRelationsConfig } from '../src/relations/define_relations_config.js'
 import type { RelationsDriver, RelationsDriverCapabilities, ScopeRef, SubjectRef } from '../src/types.js'
@@ -5510,6 +5512,10 @@ const AUTHORITY_SITES: Array<{ file: string; kind: 'function' | 'member' | 'outb
   { file: 'src/catalog/catalog_cache.ts', kind: 'function', names: ['readAuthzCatalogVersion', 'readLocalRoles'] },
   { file: 'src/catalog/catalog_cache.ts', kind: 'member', names: ['#load'] },
   { file: 'src/drivers/database_driver.ts', kind: 'member', names: ['writer'] },
+  // Ronda A1 · 2 (decisión de José, dentro de 2.5.2): el recuento de `prune-orphans`, la existencia de `purgeRole` y el
+  // destino de `reconcile --to=database`. La delegación (A1 · 1) no está aquí: comparte las partes de la foto con
+  // `authorize`, que sigue en dual; la juzga el espía (operación «delegación…») y su clavija «lo que NO cambia».
+  { file: 'src/drivers/database_driver.ts', kind: 'member', names: ['countRoleAssignments', 'purgeRole', 'eachReconcileRow'] },
   { file: 'src/scope_outbox.ts', kind: 'line', names: ['on'] },
   { file: 'src/scope_outbox.ts', kind: 'outbox', names: ['pending', 'earlierPending', 'dead', 'laterApplied', 'requeue'] },
 ]
@@ -5650,6 +5656,46 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
       created_at: new Date(),
     })
     const [parked] = await db.from('authz_scope_outbox').where('child_uuid', parkedChild.uuid).select('id')
+    // Ronda A1 (decisión de José, dentro de 2.5.2): la DELEGACIÓN de roles locales y las lecturas que deciden escrituras
+    // (`countRoleAssignments`, la existencia de `purgeRole`, el destino de `reconcile --to=database`). Montaje ANTES del
+    // espía: el catálogo con un rol de rango, una tabla de scopes para `sqlDescendantsOf` (el nivel bajo el owner) y el
+    // admin con su rol.
+    await syncAuthzCatalog({
+      permissions: [{ slug: 'docs:read' }],
+      roles: [
+        { slug: 'org-editor', scopeType: 'organization', permissions: ['docs:read'] },
+        { slug: 'org-admin', scopeType: 'organization', rank: 50, permissions: ['docs:read'] },
+      ],
+    })
+    const A1_SCOPES = 'e3a_a1_scopes'
+    await db.connection().schema.dropTableIfExists(A1_SCOPES)
+    await db.connection().schema.createTable(A1_SCOPES, (t) => {
+      t.string('uuid', 64).primary()
+      t.string('type', 20).notNullable()
+      t.string('parent_uuid', 64).nullable()
+    })
+    const a1Tree = memoryScopeTree()
+    const a1Org = { type: 'organization', uuid: uuidv7() }
+    await a1Tree.attach(a1Org, APP_SCOPE)
+    await db.table(A1_SCOPES).insert([
+      { uuid: a1Org.uuid, type: a1Org.type, parent_uuid: null },
+      { uuid: uuidv7(), type: 'unit', parent_uuid: a1Org.uuid },
+    ])
+    const a1Driver = new DatabaseAuthorizationDriver({ resolveChain: resolveChainFrom(a1Tree) })
+    const a1 = new AuthorizationManager({
+      default: 'database',
+      drivers: { database: () => a1Driver },
+      holderTypes: { users: 'user' },
+      scopes: {
+        resolveChain: resolveChainFrom(a1Tree),
+        descendantsOf: sqlDescendantsOf({ table: A1_SCOPES, uuidColumn: 'uuid', parentColumn: 'parent_uuid', typeColumn: 'type' }),
+      },
+      delegablePermissions: ['docs:read'],
+      warnOnOptInSecurity: false,
+    } as any)
+    const a1Admin = { type: 'users', uuid: uuidv7() }
+    await a1Driver.grant(a1Admin, 'org-admin', a1Org)
+    const [a1Editor] = await db.from('authz_roles').where('slug', 'org-editor').select('uuid')
     let op = '(montaje)'
     const hadOwn = Object.prototype.hasOwnProperty.call(db, 'connection')
     const previous = (db as any).connection
@@ -5722,6 +5768,41 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
       ],
       // Ronda de E3a (B1): un requeue que REENCOLA (comprobación, UPDATE y relectura).
       ['outbox requeue que reencola (con su relectura)', () => outbox.requeue!([parked.id])],
+      // Ronda A1 · 1: la policy de delegación (roles y denies del actor —la foto de `readSnapshot` y `rolesInChain`— y el
+      // nivel bajo el owner con `sqlDescendantsOf`), de punta a punta por el manager: TODO por la conexión de escritura.
+      [
+        'delegación: defineScopedRole, updateScopedRole (con permisos y solo el nombre) y deleteScopedRole',
+        async () => {
+          const role = await a1.defineScopedRole(a1Admin, a1Org, { slug: 'e3a-a1-lead', scopeType: 'unit', rank: 10, permissions: ['docs:read'] } as any)
+          await a1.updateScopedRole(a1Admin, role.uuid, { permissions: ['docs:read'] })
+          await a1.updateScopedRole(a1Admin, role.uuid, { name: 'e3a-a1-renombrado' } as any)
+          await a1.deleteScopedRole(a1Admin, role.uuid)
+        },
+      ],
+      // Ronda A1 · 2a: el recuento que decide el aviso «aún concede» de prune-orphans.
+      ['countRoleAssignments', () => a1Driver.countRoleAssignments([String(a1Editor.uuid)])],
+      // Ronda A1 · 2b: la existencia que decide la purga de un rol.
+      [
+        'purgeRole (existencia)',
+        async () => {
+          const role = await a1.defineScopedRole(a1Admin, a1Org, { slug: 'e3a-a1-purge', scopeType: 'organization', rank: 5, permissions: ['docs:read'] } as any)
+          await a1Driver.purgeRole(role.uuid)
+        },
+      ],
+      // Ronda A1 · 2c: el DESTINO de `reconcile --to=database` (en seco).
+      [
+        'reconcile --to=database: lecturas del destino (dryRun)',
+        () =>
+          a1Driver.reconcile(
+            {
+              enumerateEdges: async () => ({ edges: [] }),
+              resolveChain: resolveChainFrom(a1Tree),
+              factsOrigin: { name: 'e3a-a1', authzTables: false },
+              facts: async () => ({ facts: [{ kind: 'assignment', holder: a1Admin, scope: a1Org, roleUuid: String(a1Editor.uuid), expiresAt: null, detail: 'e3a' }], skipped: [] }),
+            } as any,
+            { dryRun: true }
+          ),
+      ],
     ]
     // Ronda de E3a (B1): un recorrido de PUNTA A PUNTA por los managers (grant, deny, relate y scopes.attached con outbox
     // + relevo). Aquí SÍ hay lecturas en dual legítimas (los hechos de una decisión, que no cambian en 2.5.2), así que
@@ -5729,6 +5810,7 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
     // (barrera y versión) y `authz_scope_outbox` (la cola). Un sitio nuevo que lea cualquiera de las dos en dual —en el
     // manager, en un driver, donde sea— sale aquí aunque no esté en AUTHORITY_SITES.
     const E2E = 'punta a punta: grant, deny, relate, scopes.attached con outbox y relevo'
+    const PIN_DUAL = 'lo que NO cambia: authorize, listScopes y effectivePermissions leen sus hechos en dual'
     const AUTHORITY_TABLES = new Set(['authz_catalog_version', 'authz_scope_outbox'])
     try {
       for (const [name, run] of operations) {
@@ -5757,6 +5839,12 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
       const relationsConfig = contractRelationsConfig()
       const relations = new RelationsManager(new DatabaseRelationsDriver(relationsConfig, { transactionalWrites: false }), relationsConfig)
       await relations.relate({ type: 'user', uuid: uuidv7() }, 'owner', { type: 'document', id: uuidv7() }, APP_SCOPE)
+      // Ronda A1 · lo que NO cambia: las lecturas de DECISIÓN (`authorize`, `listScopes`, `effectivePermissions`) siguen
+      // leyendo los hechos por el `db` en dual —con `replicas`, la réplica—: separar la delegación no las arrastra.
+      op = PIN_DUAL
+      await a1.authorize(a1Admin, 'docs:read', a1Org)
+      await a1.listScopes(a1Admin, 'docs:read')
+      await a1.effectivePermissions(a1Admin, a1Org)
     } finally {
       if (hadOwn) (db as any).connection = previous
       else delete (db as any).connection
@@ -5769,6 +5857,10 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
       await createScopeOutboxTable(other.db)
       const otherName = other.db.primaryConnectionName
       assert.equal(otherName, db.primaryConnectionName, 'montaje: el otro Database llama a su conexión igual que la global')
+      // Ronda A1 · 3 (BAJO del segundo reataque): el cliente de la rama «otro Database» es de ESCRITURA y sobre SU conexión.
+      const foreignAuthority: any = authorityClient(other.db.connection(otherName))
+      assert.equal(foreignAuthority.mode, 'write', red("authorityClient de un QueryClient de OTRO Database no devuelve un cliente en mode 'write'"))
+      assert.strictEqual(foreignAuthority.connection, other.db.manager.get(otherName)!.connection, red('authorityClient de OTRO Database no usa SU conexión cruda'))
       const foreign = sqlScopeOutbox({ requireTransaction: false }, other.db.connection(otherName) as any)
       const foreignChild = { type: 'organization', uuid: uuidv7() }
       await foreign.enqueue({ op: 'attached', child: foreignChild, parent: APP_SCOPE }, {} as any)
@@ -5785,6 +5877,14 @@ test.group('GS · P · authority.write-connection (E3a · 2.5.2)', (group) => {
     } finally {
       await other.drop()
     }
+    await db.connection().schema.dropTableIfExists(A1_SCOPES)
+    const pinFacts = seen.filter((s) => s.op === PIN_DUAL && /^authz_(assignments|denies)\b/.test(s.table ?? ''))
+    assert.isAbove(pinFacts.length, 0, 'meta: el espía ve las lecturas de hechos de authorize/list*')
+    assert.deepEqual(
+      [...new Set(pinFacts.map((s) => s.mode))],
+      ['dual'],
+      red(`${PIN_DUAL}: una lectura de DECISIÓN pasó a la conexión de escritura (2.5.2 no cambia authorize/list*)`)
+    )
     const e2eSeen = seen.filter((s) => s.op === E2E)
     const e2eAuthority = e2eSeen.filter((s) => s.table !== undefined && AUTHORITY_TABLES.has(s.table))
     assert.isAbove(e2eAuthority.filter((s) => s.mode === 'write').length, 0, red(`${E2E}: ninguna lectura de autoridad por la conexión de ESCRITURA`))

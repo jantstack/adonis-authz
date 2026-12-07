@@ -8382,5 +8382,209 @@
     ],
     "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
     "note": "Segunda ronda de E3a · N1 · un QueryClient de OTRO Database vuelve a redirigirse al db global por el nombre de su conexión (la regresión del arreglo de M2)"
+  },
+  {
+    "id": "authority.delegation-facts-view-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/drivers/database_driver.ts",
+    "find": "  view.factsAuthority = true\n",
+    "replace": "  view.factsAuthority = false\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database"
+    ],
+    "note": "Ronda A1 · la vista de autoridad del driver lee los hechos en dual: la delegación decide con la réplica (repro PG/MySQL: replicas_authority (g1)–(g4))"
+  },
+  {
+    "id": "authority.facts-from-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/drivers/database_driver.ts",
+    "find": "  return authority ? authorityClient(db) : db\n",
+    "replace": "  return db\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database"
+    ],
+    "note": "Ronda A1 · las partes de la foto ignoran la autoridad: la delegación decide con la réplica (repro (g1)–(g4))"
+  },
+  {
+    "id": "authority.decision-facts-forced-write",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/drivers/database_driver.ts",
+    "find": "  return authority ? authorityClient(db) : db\n",
+    "replace": "  return authorityClient(db)\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database"
+    ],
+    "note": "Ronda A1 · lo que NO cambia: authorize/list* pasarían a la conexión de escritura (repro (p))"
+  },
+  {
+    "id": "authority.delegation-manager-flag",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/manager.ts",
+    "find": "new Set(['defineScopedRole', 'updateScopedRole'])",
+    "replace": "new Set<string>([])",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "Ronda A1 · el manager no pide autoridad a readSnapshot en defineScopedRole/updateScopedRole (repro (g1), (g2), (g3))"
+  },
+  {
+    "id": "authority.delete-roles-flag",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/manager.ts",
+    "find": "    const { rank: actorRank } = await this.#rolesAlong(driver, who, chain, catalog, true)\n",
+    "replace": "    const { rank: actorRank } = await this.#rolesAlong(driver, who, chain, catalog)\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "Ronda A1 · deleteScopedRole lee el rank del actor en dual (repro (g4))"
+  },
+  {
+    "id": "authority.update-roles-flag",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/manager.ts",
+    "find": "      : { roles: await this.#readRoles(driver, who, chain, catalog, true), denies: [] as DenyRef[] }\n",
+    "replace": "      : { roles: await this.#readRoles(driver, who, chain, catalog), denies: [] as DenyRef[] }\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "Ronda A1 · updateScopedRole sin permisos lee el rank del actor en dual (repro (g3), segunda aserción)"
+  },
+  {
+    "id": "authority.level-check-flag",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/manager.ts",
+    "find": "    const { below, enumerated } = await this.#descendantsOrDegrade(owner, operation, true)\n",
+    "replace": "    const { below, enumerated } = await this.#descendantsOrDegrade(owner, operation)\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "Ronda A1 · el nivel bajo el owner pide descendientes sin autoridad (repro (g5))"
+  },
+  {
+    "id": "authority.descendants-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/sql_descendants.ts",
+    "find": "    const connection = authority === true ? authorityClient(database, connectionName) : database.connection(connectionName)\n",
+    "replace": "    const connection = database.connection(connectionName)\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "Ronda A1 · sqlDescendantsOf ignora authority: el nivel se juzga con la réplica (repro (g5))"
+  },
+  {
+    "id": "authority.count-assignments-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/drivers/database_driver.ts",
+    "find": "this.whereActive(authorityClient(db).from('authz_assignments').whereIn('role_uuid', roleUuids))",
+    "replace": "this.whereActive(db.from('authz_assignments').whereIn('role_uuid', roleUuids))",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database"
+    ],
+    "note": "Ronda A1 · 2a · countRoleAssignments en dual (repro (i))"
+  },
+  {
+    "id": "authority.purge-role-exists-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/drivers/database_driver.ts",
+    "find": "() => authorityClient(db).from('authz_roles').where('uuid', roleUuid).select('uuid'))",
+    "replace": "() => db.from('authz_roles').where('uuid', roleUuid).select('uuid'))",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database"
+    ],
+    "note": "Ronda A1 · 2b · la existencia de purgeRole en dual (repro (j) y (g4))"
+  },
+  {
+    "id": "authority.reconcile-destination-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/drivers/database_driver.ts",
+    "find": "        const query = build(authorityClient(db))\n",
+    "replace": "        const query = build(db)\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database"
+    ],
+    "note": "Ronda A1 · 2c · el destino de reconcile --to=database en dual (repro (k))"
+  },
+  {
+    "id": "authority.helper-foreign-mode-dual",
+    "properties": [
+      "authority.write-connection"
+    ],
+    "file": "src/shared/authority_client.ts",
+    "find": "    return new QueryClient('write', lucid.connection, lucid.emitter)\n",
+    "replace": "    return new QueryClient('dual', lucid.connection, lucid.emitter)\n",
+    "expectRed": [
+      "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "Ronda A1 · 3 (BAJO del segundo reataque) · la rama «otro Database» devuelve un cliente dual"
   }
 ]

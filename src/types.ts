@@ -552,8 +552,11 @@ export interface AuthorizationDriver {
    * ambos drivers del paquete lo implementan; sin él, `effectivePermissions`
    * y `authorizedScopes` lanzan 500 `E_AUTHZ_UNSUPPORTED` (nunca un `[]`
    * que significaría "sin denies": fail-open).
+   *
+   * `options.authority` (2.5.2, ronda A1): `true` cuando la respuesta DECIDE una escritura (la policy de delegación, en
+   * la composición sin `snapshotDecisions`): se lee de la conexión de ESCRITURA. Sin ella, como siempre.
    */
-  listDenies?(subject: SubjectRef, scope?: ScopeRef): Promise<DenyRef[]>
+  listDenies?(subject: SubjectRef, scope?: ScopeRef, options?: { authority?: boolean }): Promise<DenyRef[]>
 
   /**
    * `authorize` sobre varios scopes, un booleano por posición (2.1, B6).
@@ -696,8 +699,16 @@ export interface AuthorizationDriver {
    * en el camino de policy. Volver del slug hacía que `effectivePermissions`
    * y `defineScopedRole` atribuyeran al holder los permisos de un homónimo
    * (auditor V1: escalada reproducida).
+   *
+   * `options.authority` (2.5.2, ronda A1): `true` cuando la respuesta DECIDE una escritura (la policy de delegación de
+   * roles locales): el driver la lee de la conexión de ESCRITURA, nunca de una réplica de lectura. Sin ella (lo de
+   * `authorize`, los `list*` y `effectivePermissions`), como siempre. Un driver sin réplicas puede ignorarla.
    */
-  rolesInChain?(subject: SubjectRef, chain: ScopeRef[]): Promise<Array<{ scope: ScopeRef; role: CatalogRoleRef }>>
+  rolesInChain?(
+    subject: SubjectRef,
+    chain: ScopeRef[],
+    options?: { authority?: boolean }
+  ): Promise<Array<{ scope: ScopeRef; role: CatalogRoleRef }>>
 
   /**
    * **Varias lecturas del puerto en UNA foto de los hechos** (rotación 2 · cierre 3, L12). Opcional (con su capacidad
@@ -714,8 +725,12 @@ export interface AuthorizationDriver {
    * `reads` mal formado (vacío, una clave desconocida, una cadena que no es array, un permiso que no es string,
    * `listDenies` que no es `true`) es 422 `E_AUTHZ_INVALID_IDENTITY`; un permiso fuera del catálogo responde
    * `listScopes: []`, como el método suelto.
+   *
+   * `options.authority` (2.5.2, ronda A1): `true` cuando la respuesta DECIDE una escritura (la policy de delegación de
+   * roles locales): el driver la lee de la conexión de ESCRITURA, nunca de una réplica de lectura. Sin ella (lo de
+   * `authorize`, los `list*` y `effectivePermissions`), como siempre. Un driver sin réplicas puede ignorarla.
    */
-  readSnapshot?(subject: SubjectRef, reads: SnapshotReads): Promise<SnapshotAnswer>
+  readSnapshot?(subject: SubjectRef, reads: SnapshotReads, options?: { authority?: boolean }): Promise<SnapshotAnswer>
 }
 
 /**
@@ -1709,7 +1724,11 @@ export interface ScopeOutbox {
  */
 export type ScopeDescendantsResolver = (
   scope: ScopeRef,
-  options: { maxNodes: number }
+  /**
+   * `authority: true` (2.5.2, ronda A1) cuando la respuesta DECIDE una escritura (el nivel de un rol local bajo su
+   * owner): `sqlDescendantsOf` la lee entonces de la conexión de ESCRITURA. Un resolutor propio puede ignorarla.
+   */
+  options: { maxNodes: number; authority?: boolean }
 ) => Promise<ScopeRef[] | null>
 
 /**

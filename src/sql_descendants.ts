@@ -1,6 +1,7 @@
 import db from '@adonisjs/lucid/services/db'
 import { AuthorizationConfigError, TooManyScopesError, UnsupportedDialectError } from './errors.js'
 import { assertScope, assertScopeType } from './identity.js'
+import { authorityClient } from './shared/authority_client.js'
 import { guardSql } from './shared/backend_guard.js'
 import { APP_SCOPE_TYPE } from './types.js'
 import { APP_SCOPE } from './types.js'
@@ -140,13 +141,15 @@ export function sqlDescendantsOf(
     return built
   }
 
-  return async (scope, { maxNodes }) => {
+  return async (scope, { maxNodes, authority }) => {
     assertScope(scope)
     const cap = Math.min(maxNodes, options.maxNodes ?? Infinity)
     if (!(Number.isInteger(cap) && cap >= 1)) {
       throw new AuthorizationConfigError(`sqlDescendantsOf: maxNodes debe ser un entero >= 1 (llegó ${String(maxNodes)})`)
     }
-    const connection = database.connection(connectionName)
+    // 2.5.2 · ronda A1: con `authority` (el nivel de un rol local: decide una escritura) por la conexión de ESCRITURA
+    // (`authorityClient`); sin ella, como siempre (con `replicas`, la réplica).
+    const connection = authority === true ? authorityClient(database, connectionName) : database.connection(connectionName)
     const dialect: string = connection?.dialect?.name ?? connection?.client?.driverName ?? 'desconocido'
     const quote = QUOTE_BY_DIALECT[dialect]
     if (!quote) {

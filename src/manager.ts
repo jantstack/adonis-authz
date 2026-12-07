@@ -124,6 +124,13 @@ import type {
 const ROLE_NAME_MAX = 100
 const ROLE_DESCRIPTION_MAX = 500
 
+/**
+ * Las composiciones de `#decisionFacts` que DECIDEN una escritura (2.5.2, ronda A1): la policy de delegación de roles
+ * locales. Sus hechos se piden de la conexión de ESCRITURA (`{ authority: true }`); `effectivePermissions` y
+ * `authorizedScopes` no están: son lecturas y siguen como siempre.
+ */
+const WRITE_DECIDING_PRIMITIVES: ReadonlySet<string> = new Set(['defineScopedRole', 'updateScopedRole'])
+
 /** Descripción corta de una respuesta inválida de `authorizeMany`, para el mensaje del 500. */
 function describeAnswer(answer: unknown): string {
   if (!Array.isArray(answer)) return `${answer === null ? 'null' : typeof answer} (no es un array)`
@@ -3190,21 +3197,27 @@ export class AuthorizationManager {
     driver: AuthorizationDriver,
     subject: SubjectRef,
     chain: ScopeRef[],
-    catalog: CatalogView
+    catalog: CatalogView,
+    authority = false
   ): Promise<{ granted: Set<string>; rank: number }> {
-    return this.#grantedFrom(await this.#readRoles(driver, subject, chain, catalog), chain, catalog)
+    return this.#grantedFrom(await this.#readRoles(driver, subject, chain, catalog, authority), chain, catalog)
   }
 
-  /** Los roles del holder en la cadena por el PUERTO: `rolesInChain` si el driver lo trae; si no, la composición por slug. */
+  /**
+   * Los roles del holder en la cadena por el PUERTO: `rolesInChain` si el driver lo trae; si no, la composición por slug.
+   * `authority` (2.5.2, ronda A1): la lectura DECIDE una escritura (la policy de delegación) y se pide de la conexión de
+   * ESCRITURA (`rolesInChain(…, { authority: true })`); sin ella, la llamada de siempre. La composición por slug
+   * (`listRoles`, drivers de terceros sin `rolesInChain`) no tiene ese parámetro: lee como lea ese driver.
+   */
   async #readRoles(
     driver: AuthorizationDriver,
     subject: SubjectRef,
     chain: ScopeRef[],
-    catalog: CatalogView
+    catalog: CatalogView,
+    authority = false
   ): Promise<Array<{ scope: ScopeRef; role: CatalogRoleRef | null }>> {
-    return typeof driver.rolesInChain === 'function'
-      ? await driver.rolesInChain(subject, chain)
-      : await this.#rolesFromSlugs(driver, subject, chain, chainKeysFrom(chain), catalog)
+    if (typeof driver.rolesInChain !== 'function') return await this.#rolesFromSlugs(driver, subject, chain, chainKeysFrom(chain), catalog)
+    return authority ? await driver.rolesInChain(subject, chain, { authority: true }) : await driver.rolesInChain(subject, chain)
   }
 
   /** Lo que conceden unos roles YA LEÍDOS a lo largo de la cadena, y el rank más alto (puro: el catálogo es el memo). */
@@ -3355,6 +3368,9 @@ export class AuthorizationManager {
     primitive: string
   ): Promise<{ roles?: Array<{ scope: ScopeRef; role: CatalogRoleRef | null }>; scopes?: ScopeRef[]; denies: DenyRef[] }> {
     const listDenies = this.#optional(driver, 'listDenies', primitive)
+    // 2.5.2 · ronda A1: la policy de delegación DECIDE una escritura con estos hechos: se piden de la conexión de
+    // ESCRITURA (`{ authority: true }`). `effectivePermissions` y `authorizedScopes` leen como siempre (dual).
+    const authority = WRITE_DECIDING_PRIMITIVES.has(primitive)
     if (driver.capabilities?.snapshotDecisions === true) {
       if (typeof driver.readSnapshot !== 'function') {
         throw new AuthorizationConfigError(
@@ -3363,11 +3379,14 @@ export class AuthorizationManager {
             'Implementa readSnapshot o declara snapshotDecisions: false (el manager compone con dos lecturas, el hueco declarado).'
         )
       }
-      const answer: unknown = await driver.readSnapshot(subject, {
+      const reads = {
         ...(request.chain ? { rolesInChain: request.chain } : {}),
         ...(request.permission !== undefined ? { listScopes: request.permission } : {}),
         listDenies: true,
-      })
+      }
+      const answer: unknown = authority
+        ? await driver.readSnapshot(subject, reads, { authority: true })
+        : await driver.readSnapshot(subject, reads)
       const got = (answer ?? {}) as Record<string, unknown>
       const missing = [
         ...(request.chain ? ['rolesInChain'] : []),
@@ -3388,9 +3407,9 @@ export class AuthorizationManager {
     }
     // Fallback DECLARADO (driver sin `snapshotDecisions: true`): dos lecturas del puerto sin foto común. Un método
     // `readSnapshot` de un driver que no declara la capacidad NO se llama (puede ser otra cosa con el mismo nombre).
-    const roles = request.chain ? await this.#readRoles(driver, subject, request.chain, request.catalog!) : undefined
+    const roles = request.chain ? await this.#readRoles(driver, subject, request.chain, request.catalog!, authority) : undefined
     const scopes = request.permission !== undefined ? await driver.listScopes(subject, request.permission) : undefined
-    return { roles, scopes, denies: await listDenies(subject) }
+    return { roles, scopes, denies: authority ? await listDenies(subject, undefined, { authority: true }) : await listDenies(subject) }
   }
 
   /**
@@ -3585,7 +3604,7 @@ export class AuthorizationManager {
     const withDenies = Boolean(parsed.permissions) && typeof driver.listDenies === 'function'
     const facts = withDenies
       ? await this.#decisionFacts(driver, who, { chain, catalog }, 'updateScopedRole')
-      : { roles: await this.#readRoles(driver, who, chain, catalog), denies: [] as DenyRef[] }
+      : { roles: await this.#readRoles(driver, who, chain, catalog, true), denies: [] as DenyRef[] }
     const { granted, rank: actorRank } = this.#grantedFrom(facts.roles!, chain, catalog)
     this.#assertAboveRole(actorRank, role)
     // 3G · W3: este rol puede estar ENSOMBRECIENDO al homónimo de un
@@ -3671,7 +3690,8 @@ export class AuthorizationManager {
     const owner = this.#ownerOf(role)
     const chain = await this.#ownerChainOf(owner, role.uuid, 'deleteScopedRole')
     this.#assertWithinChain(owner, chain, options, 'deleteScopedRole', `el rol ${role.uuid}`)
-    const { rank: actorRank } = await this.#rolesAlong(driver, who, chain, catalog)
+    // 2.5.2 · ronda A1: el rank que decide la purga, de la conexión de ESCRITURA.
+    const { rank: actorRank } = await this.#rolesAlong(driver, who, chain, catalog, true)
     this.#assertAboveRole(actorRank, role)
     const permissions = [...catalog.rolePermissionsOf(role.uuid)].sort()
     try {
@@ -4121,7 +4141,8 @@ export class AuthorizationManager {
       )
     }
     // Lo demás se presume por debajo; con el árbol del consumidor a mano, se comprueba.
-    const { below, enumerated } = await this.#descendantsOrDegrade(owner, operation)
+    // 2.5.2 · ronda A1: el árbol que decide si el rol se escribe, de la conexión de ESCRITURA (`authority`).
+    const { below, enumerated } = await this.#descendantsOrDegrade(owner, operation, true)
     if (!enumerated) return
     if (below.some((scope) => scope.type === scopeType)) return
     const levels = [...new Set(below.map((scope) => scope.type))].sort()
@@ -4668,13 +4689,14 @@ export class AuthorizationManager {
    */
   async #descendantsOrDegrade(
     scope: ScopeRef,
-    operation: string
+    operation: string,
+    authority = false
   ): Promise<{ below: ScopeRef[]; enumerated: boolean }> {
     const descendantsOf = this.#config.scopes?.descendantsOf
     if (!descendantsOf) return { below: [], enumerated: false }
     const { maxNodes } = this.#scopeBounds(operation, {})
     try {
-      return { below: await this.#descendants(descendantsOf, scope, maxNodes), enumerated: true }
+      return { below: await this.#descendants(descendantsOf, scope, maxNodes, 'empty', authority), enumerated: true }
     } catch (error) {
       if (error instanceof TooManyScopesError || error instanceof ScopeResolverError) {
         return { below: [], enumerated: false }
@@ -4696,11 +4718,14 @@ export class AuthorizationManager {
     descendantsOf: ScopeDescendantsResolver,
     scope: ScopeRef,
     maxNodes: number,
-    unknown: 'empty' | 'strict' = 'empty'
+    unknown: 'empty' | 'strict' = 'empty',
+    authority = false
   ): Promise<ScopeRef[]> {
     let result: ScopeRef[] | null
     try {
-      result = await descendantsOf(scope, { maxNodes })
+      // `authority` (2.5.2, ronda A1): la respuesta decide una escritura; `sqlDescendantsOf` lee entonces por la conexión
+      // de ESCRITURA. Sin ella, la llamada de siempre (`authorizedScopes`/`expandExcludedSubtrees` no cambian).
+      result = authority ? await descendantsOf(scope, { maxNodes, authority: true }) : await descendantsOf(scope, { maxNodes })
     } catch (error) {
       if (isAuthzError(error)) throw error
       throw new ScopeResolverError('descendantsOf', error)

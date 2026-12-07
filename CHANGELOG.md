@@ -7,13 +7,17 @@
 **Problem.** In Lucid a `QueryClient` asked for without a `mode` is `'dual'`, and its runner sends every query that
 does not write to the read client: with `replicas` declared on the connection, to a **read replica**. The package read
 its authority that way — the freeze row, the catalog version and the catalog load, the "does it already exist?" of a
-`database` write without `{ transaction }`, and the tree outbox — so on a replicated connection a copy that had not
-caught up yet decided writes on the primary. Reproduced on PostgreSQL and MySQL with a scratch database standing in
+`database` write without `{ transaction }`, the tree outbox, and the facts the delegation of local roles decides with —
+so on a replicated connection a copy that had not caught up yet decided writes on the primary. Reproduced on PostgreSQL and MySQL with a scratch database standing in
 for a lagging read replica (declared as `replicas.read`; not a real hot standby with streaming replication): a `grant`
 and a `relate` went through while the primary was frozen; a role just defined on the primary was `E_AUTHZ_UNKNOWN_ROLE`
 (through the version and through the load); a `deny` was not written because the replica still showed the one the
-primary had just removed; the relay re-applied an outbox entry already applied; and `requeueScopeChanges` answered
-`E_AUTHZ_CONFIG` instead of `E_AUTHZ_REQUEUE_REFUSED`. Without `replicas` none of this happens: the read client *is*
+primary had just removed; the relay re-applied an outbox entry already applied; `requeueScopeChanges` answered
+`E_AUTHZ_CONFIG` instead of `E_AUTHZ_REQUEUE_REFUSED`; `defineScopedRole` wrote a role delegating a permission the actor
+had just lost or been denied on the primary, `updateScopedRole` and `deleteScopedRole` acted with a rank the actor no
+longer had, and the level check under the owner accepted a unit that no longer hung from it; `countRoleAssignments`
+counted 0 for a role that still granted, `purgeRole` answered `E_AUTHZ_UNKNOWN_ROLE` for a role that existed, and
+`authz:reconcile --to=database` planned to write a fact the destination already held. Without `replicas` none of this happens: the read client *is*
 the write client.
 
 **Decision.** One internal helper (`src/shared/authority_client.ts`) asks Lucid for the connection with
@@ -32,34 +36,49 @@ counts, per operation, at least one query on the write connection and zero on an
 pass through the managers (`grant`, `deny`, `relate`, `scopes.attached` with the outbox and a relay pass) where every
 query to `authz_catalog_version` or `authz_scope_outbox` must be on the write connection — the fact reads of that same
 pass are legitimately `'dual'`, so only those two tables, which are authority and nothing else, are judged there.
-11 new mutants (`tests/fixtures/guard_mutants.json`) undo it site by site and each one turns a case red. Its twin in
+23 new mutants (`tests/fixtures/guard_mutants.json`) undo it site by site and each one turns a case red. Its twin in
 relations needs nothing new: their barrier is `readFreezeRow`, and their writes without `{ transaction }` already ran in
 an internal transaction, which Lucid always opens on the write client.
+
+**Decision, part two: the delegation of local roles, and the other reads that decide writes.** The policy of
+`defineScopedRole`, `updateScopedRole` and `deleteScopedRole` decides a **write** with the actor's roles and denies and
+with the tree under the owner; those facts are now read from the write connection. The same fact reads serve
+`authorize`, the `list*` reads and `effectivePermissions`, which must not move, so the two are separated by an
+explicit, optional parameter instead of changing the client they share: the manager asks the driver for
+`readSnapshot(subject, reads, { authority: true })` (and `rolesInChain(subject, chain, { authority: true })`, and
+`listDenies(subject, undefined, { authority: true })` when it composes without `snapshotDecisions`) only from the
+delegation policy, and asks the scope tree for `descendantsOf(owner, { maxNodes, authority: true })` only from the level
+check under the owner. The `database` driver answers `authority` from a prototype view whose fact reads go through
+`authorityClient`; `sqlDescendantsOf` answers it with `authorityClient` on its connection. Every other call keeps its
+exact old shape. The delegation API refuses `{ transaction }` (500, as before), so these reads never compete with a
+caller's transaction: they follow the rule of the freeze and the catalog — the authority goes through the engine's write
+connection (or a Lucid global transaction already open on it), never through the caller's transaction. The other reads
+that decide writes move the same way, with no new parameter: `countRoleAssignments` (it decides whether
+`prune-orphans` warns that a dormant role still grants), the existence check of `purgeRole`, and the destination reads
+of `authz:reconcile --to=database`.
 
 **What does NOT change, and why.**
 - **The fact reads of a decision stay where they were.** `authorize`/`authorizeMany` and the `list*` reads, with their
   catalog joins (and the relations reads of `database`), still go through the `'dual'` client and, with `replicas`, read
   the replica and its lag — a decision is a read, and moving it would load the primary with every question. Declared in
   [Limits](README.md#limits).
-- **Reads that decide writes and are NOT in this release**, declared: `countRoleAssignments`, the existence check of
-  `purgeRole`, the destination reads of `authz:reconcile`, the relations reconcile, `diffAuthzCatalog` and
-  `checkRelationsConfigDenyReach`.
-- **The delegation policy of local roles still decides with facts read from the replica.** `defineScopedRole`,
-  `updateScopedRole` and `deleteScopedRole` check what the actor may delegate with the actor's roles and denies — read
-  through the `'dual'` client — and the level check under the owner walks `sqlDescendantsOf`, also `'dual'`. With
-  `replicas`, a `deny` or a `revoke` just written on the primary may not be seen during the lag: the role is **written
-  on the primary**, delegating a permission the actor has denied or no longer holds (reproduced by the audit on
-  PostgreSQL with the same scratch-replica setup; with the replica caught up it is 422
-  `E_AUTHZ_PERMISSION_NOT_DELEGABLE` and nothing is written). This is a write decided on stale facts, not a stale
-  answer, and it is **not fixed in this release**; it is left for a later one. Until then, with `replicas`, do not
-  delegate in the window right after revoking or denying the delegating actor. Declared in [Limits](README.md#limits).
+  A case pins it: with a `revoke` on the primary still unseen by the replica, `authorize` and `listScopes` keep
+  answering from the replica.
+- **Reads that decide writes and are NOT in this release**, declared: the relations reconcile, `diffAuthzCatalog` and
+  `checkRelationsConfigDenyReach`. In the delegation policy, what the package does not own reads as it reads:
+  `resolveChain` (your resolver), a `descendantsOf` of your own that ignores `authority`, and a third-party driver that
+  ignores the parameter or has no `rolesInChain` (the composition by slug goes through `listRoles`, which has no such
+  parameter).
 - **The `openfga` driver (experimental): its own reads do not change.** Its catalog memo and its freeze barrier do —
   they go through `CatalogCache` and `readFreezeRow`, which now read from the write connection; what stays as it was is
   the driver's own reads.
 - **The pool rule is the same rule.** `{ transaction }` still requires a pool of at least 2; with `replicas`, the pool
   that counts is the one of `replicas.write`, where the authority now reads.
-- **No new option, no API change, no new export.** `readAuthzCatalogVersion` (public) keeps its signature; what changes
-  is its default: without `client` it now reads from the write connection. An explicit `client` is used as given.
+- **No new config option and no new export.** The only API addition is the optional `authority` above: a third
+  argument `{ authority?: boolean }` on the optional port methods `readSnapshot`, `rolesInChain` and `listDenies`, and
+  an optional `authority` in the options of `ScopeDescendantsResolver`. A driver or resolver that ignores it keeps
+  working and reads as it always did. `readAuthzCatalogVersion` (public) keeps its signature; what changes is its
+  default: without `client` it now reads from the write connection. An explicit `client` is used as given.
 - **Without `replicas` nothing moves**: same client, same knex, same pool — the connection count with a pool of 1 is
   the one of 2.5.1.
 
@@ -70,9 +89,11 @@ default) and then fails closed with a 503 — the same as it already did without
 pool are one; it is not bounded by a total deadline of its own, and this release does not add one (that would change
 behaviour without replicas too). Not measured. `catalogRevalidate: { everyMs }` bounds how often the read runs.
 
-Cases in `tests/replicas_authority.spec.ts`: 8 on PostgreSQL and MySQL (a scratch database plays the lagging replica)
-and 1 on the four engines (an outbox over a `QueryClient` of another `Database` stays in that database), each one seen
-red before the change; plus one case of the guard surface. No existing assert changed.
+Cases in `tests/replicas_authority.spec.ts`: 17 on PostgreSQL and MySQL (a scratch database plays the lagging replica)
+and 1 on the four engines (an outbox over a `QueryClient` of another `Database` stays in that database). Each one was
+seen red before its change, except the pin that `authorize` and `listScopes` still read the replica, which was green
+before and stays green. Plus one case of the guard surface, which also runs the delegation end to end and pins that
+the decision reads stay `'dual'`. No existing assert changed.
 
 ## [2.5.1] — 2026-11-17
 

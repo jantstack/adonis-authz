@@ -389,6 +389,26 @@ export function whereScopeIn(
  * (`rolesInChain`) y `deny` = denies. El literal de `foto_kind` sale de esta tabla CERRADA, jamás de un dato.
  */
 const FOTO_KINDS = { grant: 'grant', deny: 'deny', role: 'role' } as const
+
+/**
+ * **De dónde se leen los HECHOS de una foto** (2.5.2, ronda A1). Por defecto, el `db` en dual: con `replicas`, la
+ * réplica — así leen `authorize`, los `list*`, `effectivePermissions` y `authorizedScopes`, y así siguen (no cambian en
+ * 2.5.2). La vista de AUTORIDAD (`authorityFactsView`) los lee de la conexión de ESCRITURA (`authorityClient`): es la que
+ * usa la policy de delegación de roles locales, que decide una escritura con ellos.
+ */
+function factsFrom(authority: boolean): any {
+  return authority ? authorityClient(db) : db
+}
+
+/**
+ * Una VISTA por prototipo del driver (el patrón de `withClock`/`withChainResolver`) cuyas lecturas de hechos van por la
+ * conexión de ESCRITURA. No es un miembro del prototipo: el driver sigue teniendo los mismos métodos.
+ */
+function authorityFactsView<T extends object>(driver: T): T {
+  const view = Object.create(driver)
+  view.factsAuthority = true
+  return view
+}
 type FotoKind = keyof typeof FOTO_KINDS
 
 /** Una parte de la foto: su consulta SIN `select` y las columnas que la describen (`scope` es el prefijo `<x>_type`/`<x>_uuid`). */
@@ -508,6 +528,11 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
    * construir el driver).
    */
   private expiryCodec: ExpiryCodec | null = null
+  /**
+   * `true` solo en la vista de AUTORIDAD (`authorityFactsView`, ronda A1): las partes de la foto leen los hechos de la
+   * conexión de ESCRITURA. En el driver, `false`: los hechos de `authorize`/`list*` siguen por el `db` en dual.
+   */
+  private factsAuthority = false
   /**
    * Memo del catálogo (2A): `findPermission`/`findRole` leen de aquí; los
    * hechos (asignaciones, denies y el join con los vínculos) siguen en SQL en
@@ -1155,7 +1180,13 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
    * rol tiene que existir y estar declarado para el nivel de la asignación.
    * La cadena viene ya resuelta por el manager.
    */
-  async rolesInChain(subject: SubjectRef, chain: ScopeRef[]): Promise<Array<{ scope: ScopeRef; role: CatalogRoleRef }>> {
+  async rolesInChain(
+    subject: SubjectRef,
+    chain: ScopeRef[],
+    options?: { authority?: boolean }
+  ): Promise<Array<{ scope: ScopeRef; role: CatalogRoleRef }>> {
+    // Ronda A1: con `authority` (la policy de delegación) los hechos salen de la conexión de ESCRITURA.
+    if (options?.authority === true && !this.factsAuthority) return authorityFactsView(this).rolesInChain(subject, chain)
     assertIdentity({ subject })
     for (const scope of chain) assertScope(scope)
     const foto = await this.readFoto('rolesInChain', [this.rolesInChainPart(subject, chain)])
@@ -1165,7 +1196,7 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
   /** La parte de la foto de `rolesInChain`: asignaciones vigentes del holder en los scopes de la cadena (`null` sin cadena). */
   private rolesInChainPart(subject: SubjectRef, chain: ScopeRef[]): FotoPart | null {
     const query = whereScopeIn(
-      db
+      factsFrom(this.factsAuthority)
         .from('authz_assignments as a')
         .where('a.holder_type', subject.type)
         .where('a.holder_uuid', subject.uuid),
@@ -1251,7 +1282,7 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
   /** La parte «asignaciones vigentes del holder cuyo rol concede el permiso», en todo scope (la de `listScopes`). */
   private grantsOfPart(subject: SubjectRef, permissionUuid: string): FotoPart {
     const query = this.whereActive(
-      db
+      factsFrom(this.factsAuthority)
         .from('authz_assignments as a')
         .join('authz_role_permissions as rp', 'rp.role_uuid', 'a.role_uuid')
         .where('rp.permission_uuid', permissionUuid)
@@ -1264,7 +1295,7 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
 
   /** La parte «denies del holder» (de UN permiso si se da; si no, todos), en todo scope. */
   private deniesPart(subject: SubjectRef, permissionUuid?: string): FotoPart {
-    const query = db.from('authz_denies').where('holder_type', subject.type).where('holder_uuid', subject.uuid)
+    const query = factsFrom(this.factsAuthority).from('authz_denies').where('holder_type', subject.type).where('holder_uuid', subject.uuid)
     if (permissionUuid !== undefined) query.where('permission_uuid', permissionUuid)
     return { kind: 'deny', query, scope: 'scope', permission: 'permission_uuid' }
   }
@@ -1302,11 +1333,13 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
    * de permisos que el catálogo declara (memo); los de scopes que el árbol
    * no conoce no se listan (D8), como en `listRoleScopes`.
    */
-  async listDenies(subject: SubjectRef, scope?: ScopeRef): Promise<DenyRef[]> {
+  async listDenies(subject: SubjectRef, scope?: ScopeRef, options?: { authority?: boolean }): Promise<DenyRef[]> {
+    // Ronda A1: con `authority` (la policy de delegación sin foto) los denies salen de la conexión de ESCRITURA.
+    if (options?.authority === true && !this.factsAuthority) return authorityFactsView(this).listDenies(subject, scope)
     assertIdentity(scope ? { subject, scope } : { subject })
     const chain = scope ? await this.chain(scope, 'listDenies') : null
     if (scope && !chain) return []
-    const base = db
+    const base = factsFrom(this.factsAuthority)
       .from('authz_denies')
       .where('holder_type', subject.type)
       .where('holder_uuid', subject.uuid)
@@ -1338,7 +1371,10 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
    * homónimo, y todas salen de la MISMA foto de los hechos (`readFoto`: una sentencia). Lo no pedido no viene.
    * Árbol y catálogo se leen después de la foto, como en cada método suelto.
    */
-  async readSnapshot(subject: SubjectRef, reads: SnapshotReads): Promise<SnapshotAnswer> {
+  async readSnapshot(subject: SubjectRef, reads: SnapshotReads, options?: { authority?: boolean }): Promise<SnapshotAnswer> {
+    // Ronda A1: con `authority` (la policy de delegación de roles locales: decide una ESCRITURA) la foto entera sale de
+    // la conexión de escritura. Sin ella (`effectivePermissions`, `authorizedScopes`), como siempre.
+    if (options?.authority === true && !this.factsAuthority) return authorityFactsView(this).readSnapshot(subject, reads)
     assertIdentity({ subject })
     const asked = assertSnapshotReads(reads)
     const chain = asked.rolesInChain
@@ -1407,7 +1443,8 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
    */
   async purgeRole(roleUuid: string): Promise<void> {
     assertCatalogUuid('rol', roleUuid)
-    const existing = await this.first('purgeRole.role', () => db.from('authz_roles').where('uuid', roleUuid).select('uuid'))
+    // Ronda A1 · 2b: la existencia decide la purga: de la conexión de ESCRITURA (con `replicas`, la réplica no la ve aún).
+    const existing = await this.first('purgeRole.role', () => authorityClient(db).from('authz_roles').where('uuid', roleUuid).select('uuid'))
     if (!existing) throw new UnknownRoleError(roleUuid)
     try {
       await this.sql('purgeRole', () =>
@@ -1441,8 +1478,9 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
   async countRoleAssignments(roleUuids: string[]): Promise<number[]> {
     for (const uuid of roleUuids) assertCatalogUuid('rol', uuid)
     if (roleUuids.length === 0) return []
+    // Ronda A1 · 2a: el recuento decide si `prune-orphans` avisa de que el rol aún concede: de la conexión de ESCRITURA.
     const rows = await this.sql('countRoleAssignments', () =>
-      this.whereActive(db.from('authz_assignments').whereIn('role_uuid', roleUuids))
+      this.whereActive(authorityClient(db).from('authz_assignments').whereIn('role_uuid', roleUuids))
         .groupBy('role_uuid')
         .select('role_uuid')
         .count('* as total')
@@ -1802,7 +1840,8 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
     let after: string | undefined
     for (;;) {
       const rows: any[] = await this.sql(operation, () => {
-        const query = build(db)
+        // Ronda A1 · 2c: el DESTINO decide qué se escribe, actualiza o borra: de la conexión de ESCRITURA.
+        const query = build(authorityClient(db))
         if (after !== undefined) query.where('uuid', '>', after)
         return query.orderBy('uuid', 'asc').limit(batchSize)
       })
