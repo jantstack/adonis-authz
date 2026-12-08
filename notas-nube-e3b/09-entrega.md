@@ -1,5 +1,8 @@
 # 09 · Entrega de E3b (solo el panel de diseño)
 
+> **Actualización 2026-12-08:** José firmó A-2 y pidió aplicar la recomendación en D-4 y D-5. El texto literal y lo
+> que cambia están en `10-firmas-2026-12-08.md`, que manda sobre el estado que figura abajo.
+
 Fecha: 2026-12-08. Rama `nube/e3b-diseno`, creada desde `nube/replicas` en `3564e4c`. Sin implementar, sin publicar,
 sin tags, sin fusiones, sin PR. El árbol commiteado solo cambia en `notas-nube-e3b/` (comprobado con
 `git diff --stat 3564e4c HEAD` fuera de esa carpeta: vacío).

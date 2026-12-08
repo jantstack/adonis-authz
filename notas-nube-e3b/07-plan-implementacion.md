@@ -1,5 +1,8 @@
 # 07 · Plan de implementación de E3b, cerrado con el acta del juez
 
+> **Actualización 2026-12-08:** José firmó A-2 y pidió aplicar la recomendación en D-4 y D-5. El texto literal y lo
+> que cambia están en `10-firmas-2026-12-08.md`, que manda sobre el estado que figura abajo.
+
 - Autor: analista técnico del panel E3b (fase 5).
 - Modelo: **opus**.
 - Paquete: `@jantstack/adonis-authz`, repo `/home/user/adonis-authz`, rama `nube/e3b-diseno`, punta de código `3564e4c`

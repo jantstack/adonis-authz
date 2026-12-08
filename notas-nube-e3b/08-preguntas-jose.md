@@ -1,5 +1,8 @@
 # 08 · Preguntas para José (E3b)
 
+> **Actualización 2026-12-08:** José firmó A-2 y pidió aplicar la recomendación en D-4 y D-5. El texto literal y lo
+> que cambia están en `10-firmas-2026-12-08.md`, que manda sobre el estado que figura abajo.
+
 Fecha: 2026-12-08. Las escribe el coordinador a partir del acta del juez (`06-juez.md`, §11) y del plan
 (`07-plan-implementacion.md`). Van por orden de importancia. Solo la primera cambia lo que entrega la
 implementación; las demás tienen recomendación y no cambian el diseño.
