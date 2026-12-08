@@ -255,7 +255,7 @@ test.group(`E3b · ráfagas con writeAuthorityPool (${ENGINE})`, (group) => {
     await relations.relate({ type: 'user', uuid: uuidv7() } as any, 'viewer', { type: 'document', id: uuidv7() } as any, partition)
     const options = SERVER ? { isolationLevel: 'repeatable read' as const } : undefined
     // `db.transaction(options)` pierde las opciones (Lucid las pasa como callback): se piden al QueryClient.
-    const trx = await db.connection().transaction(undefined as any, options)
+    const trx: any = await db.connection().transaction(undefined as any, options)
     let token: any = null
     try {
       await trx.from('authz_catalog_version').where('id', 2).first()

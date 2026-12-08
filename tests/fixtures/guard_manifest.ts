@@ -1247,6 +1247,36 @@ export const GUARD_PROPERTIES: GuardProperty[] = [
       'experimental.portlike-own-only',
     ],
   },
+  {
+    // E3b · 2.5.3 (plan de E3b, condición 15 del juez; correcciones ALTO-1/2/3 del coordinador): con `writeAuthorityPool`
+    // la autoridad de las escrituras sale por una reserva DERIVADA de la primaria, que solo nombra `writeLaneConnection`.
+    // Propiedad NUEVA (la lista de `authority.write-connection` es cerrada y no se edita): reglas de FUENTE (la derivación
+    // borra `replicas` y fija `min: 0` y `acquireTimeoutMillis`; todo cliente del carril es `authorityClient(db,
+    // writeLaneConnection(`; nada de `.transaction(` en el carril) y de COMPORTAMIENTO (derivación y lista blanca puras;
+    // identidad por referencia con una primaria de FICHERO, que sirve también en la pata `:memory:`; apagada no deriva).
+    // Nace en C2 y crece en C3 (freeze), C4 (catálogo) y C5 (capacidad).
+    id: 'authority.write-lane',
+    fga: false,
+    title:
+      'GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada',
+    point:
+      'src/shared/write_authority_pool.ts · writeLaneConnection (punto de paso único del carril) y deriveWriteAuthorityConfig, vía providers/authz_provider.ts (deriva al resolver, solo encendida)',
+    mutants: [
+      'reserve.fixed-name',
+      'reserve.no-revalidate',
+      'reserve.origin-captured',
+      'reserve.fallback-general',
+      'reserve.on-by-default',
+      'reserve.derive-at-boot-when-off',
+      'reserve.memory-blacklist',
+      'reserve.drops-afterCreate',
+      'reserve.keeps-replicas',
+      'reserve.min-inherited',
+      'reserve.no-acquire-timeout',
+      'reserve.acquire-le-min',
+      'authority.write-lane-keeps-replicas',
+    ],
+  },
 ]
 
 /**

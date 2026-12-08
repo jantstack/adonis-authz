@@ -1,0 +1,179 @@
+import db from '@adonisjs/lucid/services/db'
+import { AuthorizationConfigError } from '../errors.js'
+import { assertWriteAuthorityPoolOption, writeAuthorityAcquireCeiling, type WriteAuthorityPoolOption } from '../define_config.js'
+
+/**
+ * **La reserva de conexiones para la AUTORIDAD de las escrituras** (2.5.3 · E3b, opción `writeAuthorityPool`).
+ *
+ * Con la opción encendida, las lecturas que deciden si una escritura procede (la barrera del freeze y su lease; con el
+ * driver `database`, el catálogo de la escritura) no esperan una conexión del pool general —que pueden tener retenida
+ * las transacciones del propio llamante—: van por una conexión con nombre que el paquete DERIVA de la primaria de Lucid,
+ * `<origen>~authz-write-authority~<n>`, con su propio pool (`min: 0`, `max` de la opción).
+ *
+ * La costura es un objeto MARCADO, nunca un cliente: `WriteAuthorityPool` guarda el `Database`, el tamaño y la espera,
+ * y el ÚNICO que lo traduce a algo utilizable es `writeLaneConnection(carril)`, que devuelve un NOMBRE de conexión. El
+ * cliente se pide siempre a `authorityClient(db, nombre)` (modo `'write'`). Sin carril devuelve `undefined` y
+ * `authorityClient(db, undefined)` es el comportamiento de hoy. No se exporta desde `index.ts`.
+ *
+ * **Identidad por referencia** (en CADA uso): el origen es `db.primaryConnectionName` leído en ese momento; si su nodo
+ * del `ConnectionManager` o el objeto de config del nodo ya no son los que se derivaron (`patch`, `release` + `add`), se
+ * RE-DERIVA con un nombre nuevo y la reserva vieja se cierra y se suelta. Si el origen o la reserva ya no están
+ * registrados, 500 `E_AUTHZ_CONFIG`: nunca se cae al pool general ni a la transacción del llamante.
+ */
+export class WriteAuthorityPool {
+  /** El `Database` de Lucid del que se deriva (el `db` del contenedor salvo en los tests). */
+  readonly db: any
+  /** Conexiones de la reserva. */
+  readonly max: number
+  /** Espera de una conexión de la reserva (ms): la de la opción o el 80 % del plazo total más pequeño. */
+  readonly acquireTimeoutMs: number
+  /** `acquireTimeoutMs` vino en la opción (un valor explícito no se recorta en silencio). */
+  readonly explicitAcquire: boolean
+
+  constructor(option: WriteAuthorityPoolOption, freezeTimeoutMs: unknown, database: unknown = db) {
+    assertWriteAuthorityPoolOption(option, freezeTimeoutMs)
+    this.db = database
+    this.max = option.max
+    this.explicitAcquire = option.acquireTimeoutMs !== undefined
+    this.acquireTimeoutMs = option.acquireTimeoutMs ?? Math.floor(0.8 * writeAuthorityAcquireCeiling(freezeTimeoutMs))
+  }
+}
+
+/**
+ * El carril de la config: `undefined` con la opción apagada (no se deriva nunca), o un `WriteAuthorityPool` validado.
+ */
+export function writeAuthorityPoolFrom(option: unknown, freezeTimeoutMs: unknown, database?: unknown): WriteAuthorityPool | undefined {
+  if (option === undefined) return undefined
+  return new WriteAuthorityPool(option as WriteAuthorityPoolOption, freezeTimeoutMs, database ?? db)
+}
+
+const RESERVE_MARK = '~authz-write-authority~'
+const SQLITE_CLIENTS = new Set(['sqlite', 'sqlite3', 'better-sqlite3', 'libsql'])
+
+/**
+ * **`:memory:` por LISTA BLANCA** (condición 11): un cliente SQLite solo vale con `connection` objeto y un fichero de
+ * verdad en `filename` (`url` con libsql): cadena no vacía, que no sea `:memory:`, no empiece por `file::memory:` y no
+ * lleve `mode=memory` (en cualquier combinación de mayúsculas). Una base en memoria es UNA por conexión: la reserva
+ * leería otra base vacía. Los demás clientes se aceptan sin mirar.
+ */
+function sqliteFileOf(config: any): string | null {
+  const connection = config?.connection
+  if (connection === null || typeof connection !== 'object') return null
+  const target = String(config.client).toLowerCase() === 'libsql' ? connection.url : connection.filename
+  if (typeof target !== 'string' || target.length === 0) return null
+  const lower = target.toLowerCase()
+  if (lower === ':memory:' || lower.startsWith('file::memory:') || lower.includes('mode=memory')) return null
+  return target
+}
+
+/**
+ * **La config de la reserva** (condición 13), reproduciendo `getWriteConfig()` de Lucid: sin `replicas`, la conexión de
+ * `replicas.write` fusionada sobre la principal (tal cual si alguna es cadena o función) y su pool fusionado; encima, el
+ * pool de la reserva: `min: 0` (en reposo no queda ninguna conexión abierta), `max` y `acquireTimeoutMillis` (knex toma
+ * el menor entre ese y `acquireConnectionTimeout`). Se conserva todo lo demás, `afterCreate` incluido (`search_path`,
+ * zona horaria, pragmas). Nunca muta el origen: copia superficial de la raíz y del pool.
+ */
+export function deriveWriteAuthorityConfig(origin: any, lane: { max: number; acquireTimeoutMs: number }, originName = db.primaryConnectionName): any {
+  const { replicas, ...root } = origin ?? {}
+  const write = replicas?.write
+  let connection = root.connection
+  if (write?.connection !== undefined) {
+    connection =
+      typeof write.connection === 'string' || typeof root.connection === 'string' || typeof write.connection === 'function' || typeof root.connection === 'function'
+        ? write.connection
+        : Object.assign({}, root.connection, write.connection)
+  }
+  const derived = {
+    ...root,
+    connection,
+    pool: { ...root.pool, ...write?.pool, min: 0, max: lane.max, acquireTimeoutMillis: lane.acquireTimeoutMs },
+  }
+  if (SQLITE_CLIENTS.has(String(derived.client).toLowerCase()) && sqliteFileOf(derived) === null) {
+    throw new AuthorizationConfigError(
+      `writeAuthorityPool: la conexión primaria '${originName}' es SQLite sin un fichero (:memory:, vacío o no ` +
+        `declarado como objeto con ${String(derived.client).toLowerCase() === 'libsql' ? 'url' : 'filename'}): una base en ` +
+        `memoria es una por conexión y la reserva leería otra base vacía. Quita writeAuthorityPool o usa un fichero.`
+    )
+  }
+  return derived
+}
+
+interface Entry {
+  /** El nodo del `ConnectionManager` y su objeto de config tal como estaban al derivar. */
+  node: object
+  config: object
+  /** `max:acquireTimeoutMs` → nombre de la reserva. */
+  names: Map<string, string>
+}
+
+interface Registry {
+  /** Contador del nombre: nunca se reutiliza (una reserva vieja se suelta sin esperar). */
+  next: number
+  origins: Map<string, Entry>
+}
+
+const registries = new WeakMap<object, Registry>()
+
+/**
+ * **El nombre de la conexión del carril** (punto de paso único de E3b): `undefined` sin carril; con carril, la reserva
+ * del origen ACTUAL, re-derivada si el origen cambió por referencia. 500 `E_AUTHZ_CONFIG` si el origen o la reserva no
+ * están registrados en Lucid.
+ */
+export function writeLaneConnection(lane: WriteAuthorityPool | undefined): string | undefined {
+  if (lane === undefined) return undefined
+  const manager = lane.db.manager
+  const origin: string = lane.db.primaryConnectionName
+  const node = manager.get(origin)
+  if (node === undefined) {
+    throw new AuthorizationConfigError(
+      `writeAuthorityPool: la conexión primaria '${origin}' no está registrada en Lucid (¿se soltó con release?): ` +
+        `la reserva de la autoridad se deriva de ella y no hay otra vía (nunca el pool general).`
+    )
+  }
+  let registry = registries.get(manager)
+  if (registry === undefined) {
+    registry = { next: 0, origins: new Map() }
+    registries.set(manager, registry)
+  }
+  let entry = registry.origins.get(origin)
+  if (entry !== undefined && (entry.node !== node || entry.config !== node.config)) {
+    for (const old of entry.names.values()) manager.close(old, true).catch(() => undefined)
+    entry = undefined
+  }
+  if (entry === undefined) {
+    entry = { node, config: node.config, names: new Map() }
+    registry.origins.set(origin, entry)
+  }
+  const key = `${lane.max}:${lane.acquireTimeoutMs}`
+  let name = entry.names.get(key)
+  if (name === undefined) {
+    const derived = deriveWriteAuthorityConfig(node.config, lane, origin)
+    do name = `${origin}${RESERVE_MARK}${registry.next++}`
+    while (manager.has(name))
+    manager.add(name, derived)
+    if (entry.names.size > 0) {
+      console.warn(
+        `authz: writeAuthorityPool con dos tamaños de reserva para la misma conexión '${origin}' ` +
+          `(${[...entry.names.keys(), key].join(' y ')}; max:acquireTimeoutMs): son ${lane.max} conexiones más. ` +
+          `Usa la misma opción en todos los managers para compartir una sola reserva.`
+      )
+    }
+    entry.names.set(key, name)
+  }
+  if (!manager.has(name)) {
+    throw new AuthorizationConfigError(
+      `writeAuthorityPool: la reserva '${name}' de la conexión '${origin}' ya no está registrada en Lucid (¿se soltó ` +
+        `con release?): no hay otra vía para la autoridad (nunca el pool general).`
+    )
+  }
+  return name
+}
+
+/**
+ * Al resolver un manager del contenedor (provider): con la opción encendida se deriva YA, para que una primaria
+ * `:memory:` no arranque (500); apagada no se deriva nunca.
+ */
+export function deriveWriteAuthorityOnResolve(config: any): void {
+  if (config?.writeAuthorityPool === undefined) return
+  writeLaneConnection(writeAuthorityPoolFrom(config.writeAuthorityPool, config.freezeTimeoutMs))
+}

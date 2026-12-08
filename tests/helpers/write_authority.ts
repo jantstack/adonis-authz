@@ -8,6 +8,10 @@
  * de la suite es uno solo; soltarla dejaría a los casos siguientes con un 500 «la reserva no está registrada».
  */
 import db from '@adonisjs/lucid/services/db'
+import { randomBytes } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { syncAuthzCatalog } from '../../src/catalog/catalog.js'
 import { cleanAuthzTables, cleanScopeOutbox } from './schema.js'
 import { cleanSqlScopeTree } from './sql_scope_tree.js'
@@ -96,6 +100,46 @@ export async function closeReserves(): Promise<void> {
 
 export function knexOf(name: string): any {
   return (db as any).manager.get(name)?.connection?.client
+}
+
+/**
+ * **La primaria de FICHERO** (plan, «Para el coordinador» 4): registra una conexión SQLite en un fichero `mkdtemp` con un
+ * nombre único, la hace primaria (`db.primaryConnectionName`, la técnica de `withReplica`) y ejecuta `fn`. Al salir vuelve
+ * la primaria de la suite, cierra Y SUELTA esa conexión y sus reservas (son suyas: nombre único, nadie más las usa) y
+ * borra el directorio. Sirve en los cuatro motores, también en `:memory:` (la pata de la guardia).
+ */
+export async function withFilePrimary<T>(
+  fn: (origin: string, filename: string) => Promise<T>,
+  extra: Record<string, unknown> = {}
+): Promise<T> {
+  const manager = (db as any).manager
+  const original = db.primaryConnectionName
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'authz-e3b-primary-'))
+  const filename = path.join(dir, 'primary.sqlite')
+  const origin = `e3b_file_${randomBytes(4).toString('hex')}`
+  manager.add(origin, { client: 'better-sqlite3', connection: { filename }, useNullAsDefault: true, pool: { min: 0, max: 2 }, ...extra })
+  db.primaryConnectionName = origin
+  try {
+    return await fn(origin, filename)
+  } finally {
+    db.primaryConnectionName = original
+    for (const name of [...manager.connections.keys()] as string[]) {
+      if (name === origin || name.startsWith(`${origin}${RESERVE_MARK}`)) await manager.close(name, true)
+    }
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/** Espía `console.warn` mientras corre `fn`; devuelve los avisos. */
+export async function capturingWarnings<T>(fn: () => Promise<T> | T): Promise<{ value: T; warnings: string[] }> {
+  const warnings: string[] = []
+  const previous = console.warn
+  console.warn = (...args: unknown[]) => void warnings.push(args.map(String).join(' '))
+  try {
+    return { value: await fn(), warnings }
+  } finally {
+    console.warn = previous
+  }
 }
 
 /* ── El «robo» de un pool entero ── */

@@ -2,6 +2,7 @@ import type { ApplicationService } from '@adonisjs/core/types'
 import { AuthorizationManager } from '../src/manager.js'
 import { RelationsManager } from '../src/relations/manager.js'
 import { activeRelationsDriverKey, assertAuthorizationConfigShape, type AuthorizationConfig } from '../src/define_config.js'
+import { deriveWriteAuthorityOnResolve } from '../src/shared/write_authority_pool.js'
 
 declare module '@adonisjs/core/types' {
   export interface ContainerBindings {
@@ -35,6 +36,8 @@ export async function buildRelationsManager(config: AuthorizationConfig): Promis
   // Cierre 1 del lote B · 🟡 6: la misma validación de forma que `defineConfig` y
   // el constructor del manager de roles — este servicio puede resolverse sin él.
   assertAuthorizationConfigShape(config)
+  // E3b · 2.5.3: con `writeAuthorityPool` la reserva se deriva al resolver (una primaria `:memory:` no arranca); apagada, nunca.
+  deriveWriteAuthorityOnResolve(config)
   const relations = config.relations
   if (!relations?.config) {
     throw new Error(
@@ -87,6 +90,8 @@ export default class AuthzProvider {
           'Falta config/authorization.ts — ejecuta: node ace configure @jantstack/adonis-authz'
         )
       }
+      // E3b · 2.5.3: con `writeAuthorityPool` la reserva se deriva al resolver (una primaria `:memory:` no arranca).
+      deriveWriteAuthorityOnResolve(config)
       return new AuthorizationManager(config)
     })
 

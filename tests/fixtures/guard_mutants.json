@@ -8622,5 +8622,239 @@
     ],
     "driversWhy": "código compartido (freeze/catálogo/outbox/ayudante: lo usan los managers con cualquier driver); su diente sin OpenFGA es el caso fga:false de la propiedad",
     "note": "Ronda A1 · 3 (BAJO del segundo reataque) · la rama «otro Database» devuelve un cliente dual"
+  },
+  {
+    "id": "reserve.fixed-name",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "    do name = `${origin}${RESERVE_MARK}${registry.next++}`\n    while (manager.has(name))\n",
+    "replace": "    name = `${origin}${RESERVE_MARK}0`\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-10(e): nombre ~0 fijo; con un ~0 ajeno ya registrado, add() no hace nada y la reserva lee la base ajena"
+  },
+  {
+    "id": "reserve.no-revalidate",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "  if (entry !== undefined && (entry.node !== node || entry.config !== node.config)) {\n",
+    "replace": "  if (entry !== undefined && false) {\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-10(a, b): sin comparar nodo y config, tras patch() o release + add la reserva sigue leyendo la base vieja"
+  },
+  {
+    "id": "reserve.origin-captured",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "  const origin: string = lane.db.primaryConnectionName\n",
+    "replace": "  const origin: string = ((lane as any).capturedOrigin ??= lane.db.primaryConnectionName)\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-10(c): el origen se fija en el primer uso; cambiar db.primaryConnectionName no mueve la reserva"
+  },
+  {
+    "id": "reserve.fallback-general",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "  if (node === undefined) {\n    throw new AuthorizationConfigError(\n",
+    "replace": "  if (node === undefined) {\n    return undefined\n    throw new AuthorizationConfigError(\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-11: con el origen soltado devuelve undefined y authorityClient(db, undefined) cae al pool general (503 o entra)"
+  },
+  {
+    "id": "reserve.on-by-default",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "  if (option === undefined) return undefined\n",
+    "replace": "  if (option === undefined) option = { max: 2 }\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-17: sin opción hay carril con max: 2 (encendida por defecto)"
+  },
+  {
+    "id": "reserve.derive-at-boot-when-off",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "  if (config?.writeAuthorityPool === undefined) return\n  writeLaneConnection(writeAuthorityPoolFrom(config.writeAuthorityPool, ",
+    "replace": "  writeLaneConnection(writeAuthorityPoolFrom(config?.writeAuthorityPool ?? { max: 2 }, ",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-17: el provider deriva al resolver aunque la opción esté apagada"
+  },
+  {
+    "id": "reserve.memory-blacklist",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "  if (lower === ':memory:' || lower.startsWith('file::memory:') || lower.includes('mode=memory')) return null\n",
+    "replace": "  if (target === ':memory:') return null\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-15: lista NEGRA (solo ':memory:' exacto): ':MEMORY:', file::memory: y mode=memory pasan y la reserva abre otra base vacía"
+  },
+  {
+    "id": "reserve.drops-afterCreate",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "    pool: { ...root.pool, ...write?.pool, min: 0, max: lane.max, acquireTimeoutMillis: lane.acquireTimeoutMs },\n",
+    "replace": "    pool: { ...root.pool, ...write?.pool, afterCreate: undefined, min: 0, max: lane.max, acquireTimeoutMillis: lane.acquireTimeoutMs },\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-13(a, d): la reserva pierde el afterCreate del origen (search_path, zona horaria, pragmas)"
+  },
+  {
+    "id": "reserve.keeps-replicas",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "  const { replicas, ...root } = origin ?? {}\n",
+    "replace": "  const { replicas } = origin ?? {}\n  const root = { ...origin }\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-13(b): la raíz copiada conserva replicas (regla de fuente y caso puro)"
+  },
+  {
+    "id": "reserve.min-inherited",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "    pool: { ...root.pool, ...write?.pool, min: 0, max: lane.max, acquireTimeoutMillis: lane.acquireTimeoutMs },\n",
+    "replace": "    pool: { ...root.pool, ...write?.pool, max: lane.max, acquireTimeoutMillis: lane.acquireTimeoutMs },\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-19(a): el min se hereda del origen (conexiones abiertas en reposo)"
+  },
+  {
+    "id": "reserve.no-acquire-timeout",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "    pool: { ...root.pool, ...write?.pool, min: 0, max: lane.max, acquireTimeoutMillis: lane.acquireTimeoutMs },\n",
+    "replace": "    pool: { ...root.pool, ...write?.pool, min: 0, max: lane.max },\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-20: sin acquireTimeoutMillis, una petición vencida deja una espera huérfana en la cola de la reserva"
+  },
+  {
+    "id": "reserve.acquire-le-min",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/define_config.ts",
+    "find": "acquire < 1 || acquire >= ceiling) {",
+    "replace": "acquire < 1 || acquire > ceiling) {",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-18: acquireTimeoutMs igual al plazo total se acepta (< cambiado por <=)"
+  },
+  {
+    "id": "authority.write-lane-keeps-replicas",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "  const derived = {\n    ...root,\n",
+    "replace": "  const derived = {\n    ...root,\n    replicas,\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-24: la config derivada vuelve a llevar replicas (regla de fuente y caso puro)"
   }
 ]

@@ -6910,3 +6910,159 @@ test.group('GS · P · openfga.deny-reach.detector (lote RC · sublote (8))', ()
     assert.deepEqual([none.denyReach?.findings, none.denyReach?.unjudged], [[], 1], red('sin línea base, el detector afirmó algo o no contó el deny como «sin juzgar»'))
   }).timeout(TEST_TIMEOUT)
 })
+
+/* ════════════════════════════════════════════════════════════════════════
+ * E3b · 2.5.3 — `authority.write-lane`: la reserva de la autoridad de las escrituras (`writeAuthorityPool`)
+ * ════════════════════════════════════════════════════════════════════════ */
+
+const WRITE_LANE_MODULE = 'src/shared/write_authority_pool.ts'
+
+/** Los ficheros `.ts` de `src/` (recursivo), relativos a la raíz. */
+function srcFiles(dir = 'src'): string[] {
+  return readdirSync(`${ROOT}${dir}`, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? srcFiles(`${dir}/${entry.name}`) : entry.name.endsWith('.ts') ? [`${dir}/${entry.name}`] : []
+  )
+}
+
+/**
+ * **El juicio de FUENTE de `authority.write-lane`, puro** (correcciones ALTO-1 y ALTO-3 del coordinador): la derivación
+ * saca `replicas` de la raíz y fija `min: 0` y `acquireTimeoutMillis` en el pool; el carril no abre transacciones; y fuera
+ * del módulo, todo `writeLaneConnection(` es el nombre que se pasa a `authorityClient(db, …)` (el cliente de la reserva
+ * siempre en modo `'write'`, nunca `db.connection(nombre)` a secas ni un cliente guardado). Las reglas de C3-C5 (las
+ * llamadas del freeze con `lane`, el catálogo del carril) se añaden aquí cuando llegan sus sitios.
+ */
+function writeLaneViolations(read: (file: string) => string, files: string[]): string[] {
+  const out: string[] = []
+  let module = ''
+  try {
+    module = stripComments(read(WRITE_LANE_MODULE))
+  } catch {
+    return [`${WRITE_LANE_MODULE}: el módulo del carril no existe`]
+  }
+  const derive = authoritySite(read(WRITE_LANE_MODULE), 'function', 'deriveWriteAuthorityConfig')
+  if (derive === null) out.push(`${WRITE_LANE_MODULE} · deriveWriteAuthorityConfig: no existe`)
+  else {
+    if (!/const \{ replicas, \.\.\.root \} = /.test(derive)) out.push(`${WRITE_LANE_MODULE} · deriveWriteAuthorityConfig: no saca replicas de la raíz (const { replicas, ...root })`)
+    if (/\.\.\.origin\b/.test(derive)) out.push(`${WRITE_LANE_MODULE} · deriveWriteAuthorityConfig: copia el origen entero (...origin, con replicas)`)
+    const literal = /const derived = \{([\s\S]*?)\n  \}\n/.exec(derive)?.[1] ?? ''
+    if (/\breplicas\b/.test(literal)) out.push(`${WRITE_LANE_MODULE} · deriveWriteAuthorityConfig: la config derivada vuelve a llevar replicas`)
+    const pool = /pool: \{([^}]*)\}/.exec(literal)?.[1] ?? ''
+    if (!/\bmin: 0\b/.test(pool)) out.push(`${WRITE_LANE_MODULE} · deriveWriteAuthorityConfig: el pool de la reserva no fija min: 0`)
+    if (!/\bacquireTimeoutMillis:/.test(pool)) out.push(`${WRITE_LANE_MODULE} · deriveWriteAuthorityConfig: el pool de la reserva no fija acquireTimeoutMillis`)
+    if (!/\bmax: lane\.max\b/.test(pool)) out.push(`${WRITE_LANE_MODULE} · deriveWriteAuthorityConfig: el pool de la reserva no fija max`)
+  }
+  if (/\.transaction\(/.test(module)) out.push(`${WRITE_LANE_MODULE}: el carril abre una transacción (la reserva no retiene y pide)`)
+  if (!/export function writeLaneConnection\b/.test(module)) out.push(`${WRITE_LANE_MODULE}: no exporta writeLaneConnection`)
+  for (const file of files) {
+    if (file === WRITE_LANE_MODULE) continue
+    const body = stripComments(read(file))
+    for (const m of body.matchAll(/\bwriteLaneConnection\(/g)) {
+      if (/^import\b/m.test(body.slice(body.lastIndexOf('\n', m.index!) + 1, m.index!))) continue
+      if (!body.slice(0, m.index!).endsWith('authorityClient(db, ')) {
+        const line = body.slice(0, m.index!).split('\n').length
+        out.push(`${file}:${line}: writeLaneConnection( fuera de authorityClient(db, …) (el cliente del carril, sin modo 'write' o guardado)`)
+      }
+      if (/\.transaction\(/.test(body.slice(m.index!, body.indexOf('\n', m.index!)))) out.push(`${file}: una transacción sobre la reserva`)
+    }
+  }
+  return out
+}
+
+test.group('GS · P · authority.write-lane (E3b · 2.5.3)', () => {
+  const property = GUARD_PROPERTIES.find((p) => p.id === 'authority.write-lane')!
+  test(property.title, async ({ assert }) => {
+    const red = (what: string) => `ROJO (${property.id}): ${what}`
+    const read = (file: string) => readFileSync(`${ROOT}${file}`, 'utf8')
+    const files = srcFiles()
+    const { deriveWriteAuthorityConfig, writeAuthorityPoolFrom, writeLaneConnection, deriveWriteAuthorityOnResolve } = await import('../src/shared/write_authority_pool.js')
+    const { assertWriteAuthorityPoolOption } = await import('../src/define_config.js')
+    const { withFilePrimary } = await import('./helpers/write_authority.js')
+    const MARK = '~authz-write-authority~'
+    const manager = (db as any).manager
+    const keys = () => [...manager.connections.keys()].sort()
+    const rejects = (fn: () => unknown, label: string) => {
+      let caught: any = null
+      try {
+        fn()
+      } catch (error) {
+        caught = error
+      }
+      assert.equal(caught?.code, 'E_AUTHZ_CONFIG', red(`${label}: tenía que ser 500 E_AUTHZ_CONFIG (${caught?.message ?? 'no lanzó'})`))
+      assert.include(String(caught?.message), 'writeAuthorityPool', red(`${label}: el 500 nombra la opción`))
+    }
+
+    // (1) FUENTE.
+    assert.deepEqual(writeLaneViolations(read, files), [], red('una regla de fuente del carril'))
+    const injected = (file: string, find: string, replace: string) => (f: string) => {
+      const text = read(f)
+      if (f !== file) return text
+      assert.equal(text.split(find).length, 2, `meta: el ancla casa una vez en ${file}`)
+      return text.replace(find, replace)
+    }
+    const helperAnchor = "  return lucid.connection(connectionName ?? lucid.primaryConnectionName, { mode: 'write' })\n"
+    const outside = writeLaneViolations(
+      injected('src/shared/authority_client.ts', helperAnchor, `${helperAnchor}  ;(database as any).connection(writeLaneConnection(undefined))\n`),
+      files
+    )
+    assert.isTrue(outside.some((v) => v.startsWith('src/shared/authority_client.ts:') && v.includes('fuera de authorityClient(db')), `meta: un cliente del carril sin authorityClient no se ve: ${JSON.stringify(outside)}`)
+
+    // (2) DERIVACIÓN pura: sin replicas, min 0, max, acquireTimeoutMillis, afterCreate del origen; el origen intacto.
+    const afterCreate = (conn: unknown, done: (e: unknown, c: unknown) => void) => done(null, conn)
+    const origin = {
+      client: 'pg',
+      connection: { host: 'h', user: 'u', password: 'p', database: 'd' },
+      replicas: { write: { connection: { host: 'w' } }, read: { connection: [{ host: 'r' }] } },
+      pool: { min: 2, max: 10, afterCreate, idleTimeoutMillis: 7 },
+    }
+    const derived = deriveWriteAuthorityConfig(origin, { max: 3, acquireTimeoutMs: 4000 }, 'primaria')
+    assert.isFalse(Object.hasOwn(derived, 'replicas'), red('la config de la reserva conserva replicas'))
+    assert.deepEqual(derived.connection, { host: 'w', user: 'u', password: 'p', database: 'd' }, red('la conexión no es la de escritura'))
+    assert.equal(derived.pool.min, 0, red('min heredado del origen (la reserva deja conexiones abiertas en reposo)'))
+    assert.equal(derived.pool.max, 3, red('max'))
+    assert.equal(derived.pool.acquireTimeoutMillis, 4000, red('sin acquireTimeoutMillis (una espera huérfana de 60 s en la cola)'))
+    assert.strictEqual(derived.pool.afterCreate, afterCreate, red('el afterCreate del origen se perdió (search_path, pragmas)'))
+    assert.equal(derived.pool.idleTimeoutMillis, 7, red('el resto del pool del consumidor'))
+    assert.isTrue(Object.hasOwn(origin, 'replicas') && origin.pool.min === 2, red('la derivación mutó el origen'))
+
+    // (3) `:memory:` por lista blanca; (4) la espera estrictamente menor que el plazo.
+    for (const filename of [':memory:', ':MEMORY:', '', 'file::memory:', 'file::memory:?cache=shared', 'file:x?mode=memory']) {
+      rejects(() => deriveWriteAuthorityConfig({ client: 'better-sqlite3', connection: { filename } }, { max: 2, acquireTimeoutMs: 4000 }, 'primaria'), `filename ${JSON.stringify(filename)}`)
+    }
+    rejects(() => deriveWriteAuthorityConfig({ client: 'libsql', connection: { url: 'file::memory:' } }, { max: 2, acquireTimeoutMs: 4000 }, 'primaria'), 'libsql en memoria')
+    assert.equal(deriveWriteAuthorityConfig({ client: 'better-sqlite3', connection: { filename: '/tmp/memory.sqlite' } }, { max: 2, acquireTimeoutMs: 4000 }, 'primaria').pool.min, 0)
+    rejects(() => assertWriteAuthorityPoolOption({ max: 2, acquireTimeoutMs: 5000 }, undefined), 'acquireTimeoutMs = 5000 (el plazo del lease)')
+    rejects(() => assertWriteAuthorityPoolOption({ max: 2, acquireTimeoutMs: 1000 }, 1000), 'acquireTimeoutMs = freezeTimeoutMs')
+
+    // (5) APAGADA: sin carril y sin derivar, ni al construir ni al resolver.
+    assert.isUndefined(writeAuthorityPoolFrom(undefined, undefined), red('sin opción hay carril (encendida por defecto)'))
+    assert.isUndefined(writeLaneConnection(undefined), red('sin carril, writeLaneConnection da un nombre'))
+    const before = keys()
+    deriveWriteAuthorityOnResolve({ default: 'database', drivers: {}, holderTypes: {} })
+    const container = new Container()
+    const app = { container, config: { get: (key: string) => (key === 'authorization' ? { default: 'database', drivers: { database: () => new DatabaseAuthorizationDriver() }, holderTypes: { users: 'user' }, warnOnOptInSecurity: false } : undefined) } }
+    new AuthzProvider(app as any).register()
+    await container.make('authz.manager')
+    assert.deepEqual(keys(), before, red('apagada, resolver el manager registró conexiones'))
+
+    // (6) IDENTIDAD, con una primaria de FICHERO (también en la pata `:memory:`).
+    await withFilePrimary(async (first, filename) => {
+      const foreign = { client: 'better-sqlite3', connection: { filename: `${filename}.ajena` }, useNullAsDefault: true }
+      manager.add(`${first}${MARK}0`, foreign)
+      const lane = writeAuthorityPoolFrom({ max: 2 }, undefined)!
+      const name = writeLaneConnection(lane)!
+      assert.deepEqual(manager.get(name)?.config?.connection, { filename }, red('la reserva lee una conexión ajena registrada con su nombre'))
+      assert.equal(manager.get(name).config.pool.min, 0)
+      await withFilePrimary(async (second) => {
+        assert.match(writeLaneConnection(lane)!, new RegExp(`^${second}${MARK}`), red('el origen se fijó al construir (no se re-lee db.primaryConnectionName)'))
+      })
+      manager.patch(first, { ...manager.get(first).config, connection: { filename: `${filename}.patch` } })
+      const patched = writeLaneConnection(lane)!
+      assert.notEqual(patched, name, red('tras patch() del origen la reserva no se re-derivó'))
+      assert.deepEqual(manager.get(patched).config.connection, { filename: `${filename}.patch` }, red('la reserva re-derivada no lee la config nueva'))
+      const config = manager.get(first).config
+      await manager.release(first)
+      rejects(() => writeLaneConnection(lane), 'origen soltado (nunca el pool general)')
+      manager.add(first, config)
+    })
+  }).timeout(TEST_TIMEOUT)
+})
