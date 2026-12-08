@@ -1,0 +1,90 @@
+# mutante reserve.relations-barrier-general (tipo 3, a mano)
+# node --import @poppinss/ts-exec bin/test.ts --files=tests/write_authority_burst.spec.ts
+[suite] motor SQL: pg (authz_test_56a46c0d)
+✔✔●✖●✔●✔✔✔✔✔✔✔✔✔✔✔✖[suite] base destruida: authz_test_56a46c0d
+
+
+ FAILED 
+
+Tests  14 passed, 2 failed, 3 skipped (19)
+ Time  15s
+authz: writeAuthorityPool con dos tamaños de reserva para la misma conexión 'primary' (2:800 y 2:4000; max:acquireTimeoutMs): son 2 conexiones más. Usa la misma opción en todos los managers para compartir una sola reserva.
+authz: seguridad opt-in sin activar — requireWithin, requireActor: las escrituras sin 'within' van al scope que les digan, sea de quien sea; las escrituras se auditan sin autor. Actívalo en config/authorization.ts o silencia este aviso con warnOnOptInSecurity: false.
+ ERRORS 
+
+❯ E3b · ráfagas con writeAuthorityPool (pg) / CA-2 · relate {transaction}: N = pool.max ∈ {2, 4, 5} a la vez: entran las N
+
+- Expected  - 1
++ Received  + 1
+
+- true
++ false
+
+[31mℹ AssertionError: relate · N = pool.max = 2 · árbol mem: las 2 tienen que entrar: ["E_AUTHZ_BACKEND_TIMEOUT/@1002","E_AUTHZ_BACKEND_TIMEOUT/@1002"]: expected false to be true[39m
+
+ ⁃ at Assert.isTrue [33m(node_modules/@japa/assert/build/index.js:117:19)[39m
+ ⁃ at assertBurstEnters [33m(tests/write_authority_burst.spec.ts:147:10)[39m
+
+   [2m142[22m [2m┃[22m    [35msetPrimaryPool[0m(n[34m,[0m catalog [34m===[0m [32m'always'[0m [34m?[0m [33m3000[0m [34m:[0m [33mundefined[0m)
+   [2m143[22m [2m┃[22m    [31mconst[0m r [34m=[0m [31mawait[0m [35mrig[0m(op[34m,[0m tree[34m,[0m { catalog })
+   [2m144[22m [2m┃[22m    [31mawait[0m r[34m.[0m[35mwarm[0m()
+   [2m145[22m [2m┃[22m    [31mawait[0m [35mdrained[0m()
+   [2m146[22m [2m┃[22m    [31mconst[0m outcomes [34m=[0m [31mawait[0m [35mburstAll[0m(n[34m,[0m (trx) [31m=>[0m r[34m.[0m[35mrun[0m(trx))
+ [41m❯ 147 ┃    assert.isTrue([49m
+   [2m148[22m [2m┃[22m      outcomes[34m.[0m[35mevery[0m((o) [31m=>[0m o[34m.[0mok)[34m,[0m
+   [2m149[22m [2m┃[22m      [32m`[0m[31m${[0mop[31m}[0m[32m · N = pool.max = [0m[31m${[0mn[31m}[0m[32m · árbol [0m[31m${[0mtree[31m}[0m[32m[0m[31m${[0mcatalog ? [32m`[0m · catálogo ${catalog}[32m` : ''}: las [0m[31m${[0mn[31m}[0m[32m tienen que entrar: [0m[31m${[0m[35msummary[0m(outcomes)[31m}[0m[32m`[0m
+   [2m150[22m [2m┃[22m    )
+   [2m151[22m [2m┃[22m    assert[34m.[0m[35misBelow[0m([31mawait[0m [35mforeignReadMs[0m()[34m,[0m [33m1000[0m[34m,[0m [32m'tras confirmar las N, una lectura ajena responde en menos de 1 s'[0m)
+   [2m152[22m [2m┃[22m  }
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async Object.executor [33m(tests/write_authority_burst.spec.ts:188:32)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+[1/2]─
+
+❯ E3b · ráfagas con writeAuthorityPool (pg) / CA-14 · relaciones (relate, unrelate, deny, removeDeny) y scopes.* (attached, moved, detached) con { transaction }, reserva max: 1, pool general agotado, hook onWrite y requireWithin: cada una se cumple en < 2 s
+
+- Expected  - 1
++ Received  + 6
+
+- Array []
++ Array [
++   "relate: E_AUTHZ_BACKEND_TIMEOUT  @1002 ms",
++   "unrelate: E_AUTHZ_BACKEND_TIMEOUT  @1001 ms",
++   "relations.deny: E_AUTHZ_BACKEND_TIMEOUT  @1002 ms",
++   "relations.removeDeny: E_AUTHZ_BACKEND_TIMEOUT  @1001 ms",
++ ]
+
+[31mℹ AssertionError: cada operación con { transaction } se cumple en menos de 2 s con la reserva max: 1 y el pool general agotado: expected [ …(4) ] to deeply equal [][39m
+
+ ⁃ at Assert.deepEqual [33m(node_modules/@japa/assert/build/index.js:85:19)[39m
+ ⁃ at battery [33m(tests/write_authority_burst.spec.ts:645:12)[39m
+
+   [2m640[22m [2m┃[22m        } [31mfinally[0m {
+   [2m641[22m [2m┃[22m          [31mawait[0m [33mPromise[0m[34m.[0m[35mall[0m(trxs[34m.[0m[35mmap[0m((t) [31m=>[0m t[34m.[0m[35mrollback[0m()[34m.[0m[31mcatch[0m(() [31m=>[0m [33mundefined[0m)))
+   [2m642[22m [2m┃[22m          [31mawait[0m [35mdrained[0m()
+   [2m643[22m [2m┃[22m        }
+   [2m644[22m [2m┃[22m      }
+ [41m❯ 645 ┃      assert.deepEqual(failures, [], 'cada operación con { transaction } se cumple en menos de 2 s con la reserva max: 1 y el pool general agotado')[49m
+   [2m646[22m [2m┃[22m    }
+   [2m647[22m [2m┃[22m  
+   [2m648[22m [2m┃[22m    [35mtest[0m([32m"CA-14 · roles (grant, revoke, deny, removeDeny) con { transaction }, reserva max: 1, pool general agotado, catálogo 'always' en frío, hook onWrite y requireWithin: cada una se cumple en < 2 s"[0m[34m,[0m [31masync[0m ({ assert }) [31m=>[0m {
+   [2m649[22m [2m┃[22m      [31mawait[0m [35mbattery[0m(assert[34m,[0m [32m'roles'[0m)
+   [2m650[22m [2m┃[22m    })
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async Object.executor [33m(tests/write_authority_burst.spec.ts:654:5)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+[2/2]─
+
+exit=1 signal=null

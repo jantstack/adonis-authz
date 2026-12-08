@@ -274,3 +274,61 @@ y la guardia.
   - **CA-22 (aviso):** el manager lleva `scopes.acceptScopeDriftRisk: true` (openfga declara `hierarchyFacts` y sin eso el
     manager lanza `ScopeDriftUnguardedError` antes del aviso). Es un test nuevo de E3b, no un assert existente.
 - typecheck limpio [E]. Suites de C5 en la tabla de cifras.
+
+## Antes de C6 · mutantes de tipo 3 y medida de caudal — PARADA (D-4)
+
+### Mutantes de tipo 3, aplicados a mano [E]
+
+Aplicados con `impl/C6-tipo3.mjs.txt` (aplica, corre la spec, restaura SIEMPRE; `git status` limpio tras cada uno
+[E]). Logs: `impl/C6-tipo3.<id>.<motor>.log`. Los cuatro mueren en PG y en MySQL:
+
+| Mutante | Expresión | Muere en (PG y MySQL) |
+|---|---|---|
+| `reserve.barrier-general` | `#assertNotFrozen` de roles sin `lane` | CA-1(a), CA-1(b), CA-3: `E_AUTHZ_BACKEND_TIMEOUT` a ~1000 ms con N = pool.max = 2; también CA-4, CA-20(a), CA-22 (barrera) y otros (8 rojos) |
+| `reserve.relations-barrier-general` | `#assertNotFrozen` de relaciones sin `lane` | CA-2 (`E_AUTHZ_BACKEND_TIMEOUT`) y CA-14 relaciones (2 rojos) |
+| `reserve.from-relations-connection` | la reserva de relaciones derivada de la conexión del driver de relaciones (getter temporal en el driver) | CA-12: «ninguna reserva de X» |
+| `reserve.private-knex` | la reserva escapa al cierre de Lucid (su `disconnect` no hace nada y se conecta al derivar): el efecto observable de un knex propio | CA-19(b): «el hijo no terminó solo en 20 s»; además CA-10, CA-15(b), CA-19(a) por la conexión anticipada (4 rojos) |
+
+Desviación declarada: `reserve.private-knex` no es un knex literalmente fuera del `ConnectionManager` (el resto del
+código pide la reserva por NOMBRE a Lucid y un knex no registrado no se puede expresar sin reescribir `authorityClient`);
+es la reserva fuera del CIERRE de Lucid, que es lo que el caso juzga. Muere en el invariante del plan (el hijo no termina).
+
+### Medida de caudal (plan §6.5, impl/02 MEDIO-6) [E]
+
+Spec temporal `tests/zz_e3b_caudal.spec.ts` (borrada; copia en `impl/caudal/zz_e3b_caudal.spec.ts.txt`; logs
+`impl/caudal/caudal.{pg,mysql}.log`). Montaje: `pool.max = N`, reserva r, `grant {transaction}` (database, catálogo
+`'always'` caliente, árbol en memoria) y `relate {transaction}` (relaciones database); defaults de plazos; por celda una
+ráfaga de calentamiento descartada + 5 repeticiones (N = 20 → 100 muestras). Latencia = de abrir la trx a confirmar.
+
+**0 respuestas 5xx en las 36 celdas** (ni ningún otro error). Conexiones máximas de la reserva = min(r, N); de la primaria = N.
+
+p95 en ms con N = 20 (la celda que decide):
+
+| Motor · op | r = 2 | r = 4 | r = 8 | umbral 1,2 × p95(8) | r = 2 | r = 4 |
+|---|---|---|---|---|---|---|
+| PG · grant | 21,6 | 21,0 | 24,0 | 28,8 | vale | vale |
+| PG · relate | 25,8 | 17,7 | 17,3 | 20,8 | **no** | vale |
+| MySQL · grant | 29,6 | 24,6 | 27,3 | 32,8 | vale | vale |
+| MySQL · relate | 21,3 | 29,6 | 16,5 | 19,8 | **no** | **no** |
+
+N = 5 y 10: 0 5xx en todas (p95 entre 5,9 y 21,6 ms; detalle en los logs). Todas las p95 < 1000 ms.
+
+**Control D-7** (200 `authorize` por variante, rondas intercaladas rotando el orden, tras 50 de calentamiento):
+
+| Motor | p95 apagada | p95 r = 2 | p95 r = 4 |
+|---|---|---|---|
+| PG | 2,716 | 2,735 (+0,7 %) | 2,751 (+1,3 %) |
+| MySQL | 2,301 | 2,320 (+0,8 %) | 2,317 (+0,7 %) |
+
+El control pasa (≤ 5 %).
+
+**Resultado: ni r = 2 ni r = 4 cumplen la regla en las cuatro celdas** (r = 2 falla PG·relate y MySQL·relate; r = 4
+falla MySQL·relate). Por la regla de MEDIO-6 **se para y se pregunta**. Lectura (no decisión): todas las latencias son
+de decenas de ms, las diferencias son de pocos ms y no son monótonas en r (MySQL·relate: r = 4 peor que r = 2; PG·relate
+con r = 4 casi igual a r = 8), lo que apunta a ruido de la máquina más que a un efecto del tamaño; con estas magnitudes,
+la regla «1,2 × p95(8)» es más estricta que el ruido. No se repitió la medida (repetir hasta que pase sería elegir el
+resultado).
+
+**Estado al parar:** C1–C5 commiteados y verdes (salvo P13 por plazo en MySQL, PROVISIONAL); C6 (versión 2.5.3,
+CHANGELOG con la línea del tamaño medido) **no hecho**; las puertas finales (guard-mutants en las dos patas, flag-mutants,
+purity, build, guardia de superficie) **no ejecutadas** sobre el estado final, porque dependen de C6.

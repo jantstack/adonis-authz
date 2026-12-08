@@ -1,0 +1,151 @@
+# mutante reserve.private-knex (tipo 3, a mano)
+# node --import @poppinss/ts-exec bin/test.ts --files=tests/write_authority_pool.spec.ts
+[suite] motor SQL: mysql (authz_test_551dd5c8)
+✔✔✔✔✔✔✔✔✖✔✔✔✔✖✔✔●✔✔✔✔✔✔✔●✔✖✖✔✔✔[suite] base destruida: authz_test_551dd5c8
+
+
+ FAILED 
+
+Tests  25 passed, 4 failed, 2 skipped (31)
+ Time  24s
+authz: writeAuthorityPool con dos tamaños de reserva para la misma conexión 'primary' (2:4000 y 2:800; max:acquireTimeoutMs): son 2 conexiones más. Usa la misma opción en todos los managers para compartir una sola reserva.
+ ERRORS 
+
+❯ E3b · CA-10 · la identidad de la reserva por nombre (writeLaneConnection, sin escribir) / nombre <origen>~authz-write-authority~<n> registrado en Lucid con la config derivada; el mismo carril (o otro con la misma clave) da el mismo nombre; con otro max, otra reserva y UN aviso
+
+- Expected  - 1
++ Received  + 1
+
+- false
++ true
+
+[31mℹ AssertionError: min: 0 y conexión perezosa: derivar no abre nada: expected true to be false[39m
+
+ ⁃ at Assert.isFalse [33m(node_modules/@japa/assert/build/index.js:125:19)[39m
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:300:14)[39m
+
+   [2m295[22m [2m┃[22m        [31mconst[0m config [34m=[0m manager[34m.[0m[31mget[0m(name)[34m.[0mconfig
+   [2m296[22m [2m┃[22m        assert[34m.[0m[35mdeepEqual[0m(config[34m.[0mconnection[34m,[0m { filename })
+   [2m297[22m [2m┃[22m        assert[34m.[0m[35mequal[0m(config[34m.[0mpool[34m.[0mmin[34m,[0m [33m0[0m)
+   [2m298[22m [2m┃[22m        assert[34m.[0m[35mequal[0m(config[34m.[0mpool[34m.[0mmax[34m,[0m [33m2[0m)
+   [2m299[22m [2m┃[22m        assert[34m.[0m[35mequal[0m(config[34m.[0mpool[34m.[0macquireTimeoutMillis[34m,[0m [33m4000[0m)
+ [41m❯ 300 ┃        assert.isFalse(manager.isConnected(name), 'min: 0 y conexión perezosa: derivar no abre nada')[49m
+   [2m301[22m [2m┃[22m        assert[34m.[0m[35mequal[0m([35mwriteLaneConnection[0m(lane)[34m,[0m name[34m,[0m [32m'el mismo carril, el mismo nombre'[0m)
+   [2m302[22m [2m┃[22m        assert[34m.[0m[35mequal[0m([35mwriteLaneConnection[0m([35mwriteAuthorityPoolFrom[0m({ max[34m:[0m [33m2[0m }[34m,[0m [33mundefined[0m))[34m,[0m name[34m,[0m [32m'otro carril con la misma clave comparte la reserva'[0m)
+   [2m303[22m [2m┃[22m        [31mconst[0m other [34m=[0m [31mawait[0m [35mcapturingWarnings[0m(() [31m=>[0m [35mwriteLaneConnection[0m([35mwriteAuthorityPoolFrom[0m({ max[34m:[0m [33m4[0m }[34m,[0m [33mundefined[0m))[34m![0m)
+   [2m304[22m [2m┃[22m        assert[34m.[0m[35mnotEqual[0m(other[34m.[0mvalue[34m,[0m name[34m,[0m [32m'otro max: otra reserva'[0m)
+   [2m305[22m [2m┃[22m        assert[34m.[0m[35mequal[0m(manager[34m.[0m[31mget[0m(other[34m.[0mvalue)[34m.[0mconfig[34m.[0mpool[34m.[0mmax[34m,[0m [33m4[0m)
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async withOwnPrimary [33m(tests/helpers/write_authority.ts:118:12)[39m
+ ⁃ at async withFilePrimary [33m(tests/helpers/write_authority.ts:144:12)[39m
+ ⁃ at async Object.executor [33m(tests/write_authority_pool.spec.ts:287:5)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+[1/4]─
+
+❯ E3b · CA-10 · la identidad de la reserva por nombre (writeLaneConnection, sin escribir) / CA-15(b) · el contenedor deriva al resolver authz.manager SOLO con la opción: apagada no cambia db.manager.connections; encendida, en :memory: es 500 E_AUTHZ_CONFIG y en un motor de fichero o servidor registra UNA reserva sin conectarla
+
+- Expected  - 1
++ Received  + 1
+
+- false
++ true
+
+[31mℹ AssertionError: derivar no conecta: expected true to be false[39m
+
+ ⁃ at Assert.isFalse [33m(node_modules/@japa/assert/build/index.js:125:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:405:14)[39m
+
+   [2m400[22m [2m┃[22m        [31mawait[0m [35mresolve[0m([35mbaseConfig[0m({ writeAuthorityPool[34m:[0m { max[34m:[0m [33m2[0m } }))
+   [2m401[22m [2m┃[22m        [31mconst[0m added [34m=[0m [35mkeys[0m()[34m.[0m[35mfilter[0m((k) [31m=>[0m [34m![0mbefore[34m.[0m[35mincludes[0m(k))
+   [2m402[22m [2m┃[22m        assert[34m.[0m[35misAtMost[0m(added[34m.[0mlength[34m,[0m [33m1[0m)
+   [2m403[22m [2m┃[22m        [31mconst[0m name [34m=[0m [35mreserveNames[0m()[34m.[0m[35mfind[0m((k) [31m=>[0m k[34m.[0m[35mstartsWith[0m([32m`[0m[31m${[0mdb[34m.[0mprimaryConnectionName[31m}[0m[32m[0m[31m${[0m[33mRESERVE_MARK[0m[31m}[0m[32m`[0m))
+   [2m404[22m [2m┃[22m        assert[34m.[0m[35misDefined[0m(name[34m,[0m [32m'la reserva de la primaria existe'[0m)
+ [41m❯ 405 ┃        assert.isFalse(manager.isConnected(name!), 'derivar no conecta')[49m
+   [2m406[22m [2m┃[22m      }
+   [2m407[22m [2m┃[22m    })
+   [2m408[22m [2m┃[22m  })
+   [2m409[22m [2m┃[22m  
+   [2m410[22m [2m┃[22m  [90m/* ════════════════════════════════════════════════════════════════════════[0m
+
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+ ⁃ at async Runner$1.exec [33m(node_modules/@japa/core/build/index.js:427:4)[39m
+[2/4]─
+
+❯ E3b · C3 · la barrera del freeze y su lease por la reserva / CA-19(a) · min: 0: antes de la primera escritura la reserva tiene 0 conexiones; tras una ráfaga, como mucho max
+
+- Expected  - 1
++ Received  + 1
+
+- false
++ true
+
+[31mℹ AssertionError: derivada y sin conectar: 0 conexiones: expected true to be false[39m
+
+ ⁃ at Assert.isFalse [33m(node_modules/@japa/assert/build/index.js:125:19)[39m
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:737:14)[39m
+
+   [2m732[22m [2m┃[22m  
+   [2m733[22m [2m┃[22m    [35mtest[0m([32m'CA-19(a) · min: 0: antes de la primera escritura la reserva tiene 0 conexiones; tras una ráfaga, como mucho max'[0m[34m,[0m [31masync[0m ({ assert }) [31m=>[0m {
+   [2m734[22m [2m┃[22m      [31mawait[0m [35mwithOwnPrimary[0m([35msuitePrimaryConfig[0m()[34m,[0m [31masync[0m (origin) [31m=>[0m {
+   [2m735[22m [2m┃[22m        [31mconst[0m roles [34m=[0m [31mawait[0m [35mrolesOn[0m()
+   [2m736[22m [2m┃[22m        [31mconst[0m name [34m=[0m [35mwriteLaneConnection[0m([35mwriteAuthorityPoolFrom[0m([33mPOOL[0m[34m,[0m [33mundefined[0m))[34m![0m
+ [41m❯ 737 ┃        assert.isFalse((db as any).manager.isConnected(name), 'derivada y sin conectar: 0 conexiones')[49m
+   [2m738[22m [2m┃[22m        [31mawait[0m [33mPromise[0m[34m.[0m[35mall[0m([33mArray[0m[34m.[0m[31mfrom[0m({ length[34m:[0m [33m6[0m }[34m,[0m () [31m=>[0m roles[34m.[0m[35mgrant[0m()))
+   [2m739[22m [2m┃[22m        [31mconst[0m tarn [34m=[0m [35mknexOf[0m(name)[34m.[0mclient[34m.[0mpool
+   [2m740[22m [2m┃[22m        assert[34m.[0m[35misAtMost[0m(tarn[34m.[0m[35mnumUsed[0m() [34m+[0m tarn[34m.[0m[35mnumFree[0m()[34m,[0m [33mPOOL[0m[34m.[0mmax)
+   [2m741[22m [2m┃[22m        assert[34m.[0m[35mmatch[0m(name[34m,[0m [31mnew[0m [33mRegExp[0m([32m`^[0m[31m${[0morigin[31m}[0m[32m`[0m))
+   [2m742[22m [2m┃[22m      })
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async withOwnPrimary [33m(tests/helpers/write_authority.ts:118:12)[39m
+ ⁃ at async Object.executor [33m(tests/write_authority_pool.spec.ts:734:5)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+[3/4]─
+
+❯ E3b · C3 · la barrera del freeze y su lease por la reserva / CA-19(b) · cierre limpio: closeAll() de Lucid cierra la reserva; y un proceso hijo que enciende la reserva, escribe y llama a teardown() (sin process.exit) termina solo en menos de 20 s
+
+  Comparing two different types of values. Expected null but received string.
+
+[31mℹ AssertionError: el hijo no terminó solo en 20 s (lo mató el timeout): e3b-child:ok
+: expected 'SIGTERM' to equal null[39m
+
+ ⁃ at Assert.isNull [33m(node_modules/@japa/assert/build/index.js:133:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:766:12)[39m
+
+   [2m761[22m [2m┃[22m        timeout[34m:[0m [33m20_000[0m[34m,[0m
+   [2m762[22m [2m┃[22m        cwd[34m:[0m [35mfileURLToPath[0m([31mnew[0m [33mURL[0m([32m'../'[0m[34m,[0m [31mimport[0m[34m.[0mmeta[34m.[0murl))[34m,[0m
+   [2m763[22m [2m┃[22m        env[34m:[0m { [34m...[0mprocess[34m.[0menv[34m,[0m E3B_CHILD_REUSE[34m:[0m [33mJSON[0m[34m.[0m[35mstringify[0m({ engine[34m:[0m [33mENGINE[0m[34m,[0m connection[34m:[0m node[34m.[0mconfig[34m,[0m database[34m:[0m [32m'reuse'[0m }) }[34m,[0m
+   [2m764[22m [2m┃[22m      })
+   [2m765[22m [2m┃[22m      [31mconst[0m output [34m=[0m [32m`[0m[31m${[0mdone[34m.[0mstdout [34m??[0m [32m''[0m[31m}[0m[32m[0m[31m${[0mdone[34m.[0mstderr [34m??[0m [32m''[0m[31m}[0m[32m`[0m
+ [41m❯ 766 ┃      assert.isNull(done.signal, `el hijo no terminó solo en 20 s (lo mató el timeout): ${output}`)[49m
+   [2m767[22m [2m┃[22m      assert[34m.[0m[35mequal[0m(done[34m.[0mstatus[34m,[0m [33m0[0m[34m,[0m output)
+   [2m768[22m [2m┃[22m      assert[34m.[0m[35minclude[0m(output[34m,[0m [32m'e3b-child:ok'[0m[34m,[0m output)
+   [2m769[22m [2m┃[22m      assert[34m.[0m[35misBelow[0m(performance[34m.[0m[35mnow[0m() [34m-[0m started[34m,[0m [33m20_000[0m)
+   [2m770[22m [2m┃[22m    })
+   [2m771[22m [2m┃[22m      [34m.[0m[35mskip[0m([33mENGINE[0m [34m===[0m [32m'sqlite'[0m[34m,[0m [32m'pool 1: la opción da 500 (CA-15)'[0m)
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[4/4]─
+
+exit=1 signal=null
