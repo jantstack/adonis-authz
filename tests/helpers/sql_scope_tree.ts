@@ -92,3 +92,22 @@ export function sqlScopeTree(db: Database): ContractScopeTree {
 export async function cleanSqlScopeTree(db: Database): Promise<void> {
   await db.from(TABLE).delete()
 }
+
+/**
+ * **La receta D-9 en el TEST** (2.5.3 · E3b): el resolutor de la cadena sobre `demo_scopes` que lee por la transacción
+ * que el caso guarda en SU `AsyncLocalStorage` (`als.run(trx, () => manager.grant(…, { transaction: trx }))`), o por
+ * `db` si no hay ninguna. Es lo que un consumidor hace en su unidad de trabajo: el árbol es suyo y lo lee por su trx;
+ * la autoridad (freeze y catálogo) es del paquete. `sqlScopeTree(db)` no cambia. `viaTrx()` cuenta las lecturas que
+ * fueron por la trx (para que el caso demuestre que la receta se aplicó).
+ */
+export function alsScopeResolver(db: Database, als: { getStore(): unknown }) {
+  let viaTrx = 0
+  const resolve = hierarchicalScopeResolver({
+    nodeOf: (scope: ScopeRef) => {
+      const trx = als.getStore()
+      if (trx) viaTrx++
+      return nodeOfRow((trx ?? db) as Database, scope)
+    },
+  })
+  return Object.assign(resolve, { viaTrx: () => viaTrx })
+}

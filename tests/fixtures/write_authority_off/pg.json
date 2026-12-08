@@ -1,0 +1,726 @@
+[
+  {
+    "op": "roles.grant/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"version\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"assignable_at\" from \"authz_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"scope_type\", \"owner_scope_key\", \"rank\" from \"authz_roles\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"role_uuid\", \"permission_uuid\" from \"authz_role_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"expires_at\" from \"authz_assignments\" where \"holder_type\" = $1 and \"holder_uuid\" = $2 and \"role_uuid\" = $3 and ((\"scope_type\" = $4 and \"scope_uuid\" = $5)) limit $6"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_assignments\" (\"created_at\", \"expires_at\", \"holder_type\", \"holder_uuid\", \"role_uuid\", \"scope_type\", \"scope_uuid\", \"uuid\") values ($1, $2, $3, $4, $5, $6, $7, $8)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.revoke/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"version\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"assignable_at\" from \"authz_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"scope_type\", \"owner_scope_key\", \"rank\" from \"authz_roles\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"role_uuid\", \"permission_uuid\" from \"authz_role_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "delete from \"authz_assignments\" where \"holder_type\" = $1 and \"holder_uuid\" = $2 and \"role_uuid\" in ($3) and ((\"scope_type\" = $4 and \"scope_uuid\" = $5))"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.deny/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"version\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"assignable_at\" from \"authz_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"scope_type\", \"owner_scope_key\", \"rank\" from \"authz_roles\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"role_uuid\", \"permission_uuid\" from \"authz_role_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select * from \"authz_denies\" where \"holder_type\" = $1 and \"holder_uuid\" = $2 and \"permission_uuid\" = $3 and ((\"scope_type\" = $4 and \"scope_uuid\" = $5)) limit $6"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_denies\" (\"created_at\", \"holder_type\", \"holder_uuid\", \"permission_uuid\", \"scope_type\", \"scope_uuid\", \"uuid\") values ($1, $2, $3, $4, $5, $6, $7)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.removeDeny/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"version\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"assignable_at\" from \"authz_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"scope_type\", \"owner_scope_key\", \"rank\" from \"authz_roles\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"role_uuid\", \"permission_uuid\" from \"authz_role_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "delete from \"authz_denies\" where \"holder_type\" = $1 and \"holder_uuid\" = $2 and \"permission_uuid\" = $3 and ((\"scope_type\" = $4 and \"scope_uuid\" = $5))"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.relate/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "BEGIN;"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"expires_at\" from \"authz_relations\" where \"partition_key\" = $1 and \"object_type\" = $2 and \"object_uuid\" = $3 and \"relation\" = $4 and \"subject_type\" = $5 and \"subject_uuid\" = $6 and (\"subject_relation\" = $7 or \"subject_relation\" is null) limit $8"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_relations\" (\"created_at\", \"expires_at\", \"object_type\", \"object_uuid\", \"partition_key\", \"relation\", \"subject_partition\", \"subject_relation\", \"subject_type\", \"subject_uuid\", \"uuid\") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "COMMIT;"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.unrelate/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "delete from \"authz_relations\" where \"partition_key\" = $1 and \"object_type\" = $2 and \"object_uuid\" = $3 and \"relation\" = $4 and \"subject_type\" = $5 and \"subject_uuid\" = $6 and (\"subject_relation\" = $7 or \"subject_relation\" is null)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.deny/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "BEGIN;"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"expires_at\" from \"authz_relations\" where \"partition_key\" = $1 and \"object_type\" = $2 and \"object_uuid\" = $3 and \"relation\" = $4 and \"subject_type\" = $5 and \"subject_uuid\" = $6 and (\"subject_relation\" = $7 or \"subject_relation\" is null) limit $8"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_relations\" (\"created_at\", \"expires_at\", \"object_type\", \"object_uuid\", \"partition_key\", \"relation\", \"subject_partition\", \"subject_relation\", \"subject_type\", \"subject_uuid\", \"uuid\") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "COMMIT;"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.removeDeny/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "delete from \"authz_relations\" where \"partition_key\" = $1 and \"object_type\" = $2 and \"object_uuid\" = $3 and \"relation\" = $4 and \"subject_type\" = $5 and \"subject_uuid\" = $6 and (\"subject_relation\" = $7 or \"subject_relation\" is null)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "scopes.attached/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_scope_outbox\" (\"actor_type\", \"actor_uuid\", \"applied_at\", \"attempts\", \"child_type\", \"child_uuid\", \"created_at\", \"last_error\", \"op\", \"parent_type\", \"parent_uuid\") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning \"id\""
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "scopes.moved/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_scope_outbox\" (\"actor_type\", \"actor_uuid\", \"applied_at\", \"attempts\", \"child_type\", \"child_uuid\", \"created_at\", \"last_error\", \"op\", \"parent_type\", \"parent_uuid\") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning \"id\""
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "scopes.detached/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_scope_outbox\" (\"actor_type\", \"actor_uuid\", \"applied_at\", \"attempts\", \"child_type\", \"child_uuid\", \"created_at\", \"last_error\", \"op\", \"parent_type\", \"parent_uuid\") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning \"id\""
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.grant/trx",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"version\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"assignable_at\" from \"authz_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"scope_type\", \"owner_scope_key\", \"rank\" from \"authz_roles\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"role_uuid\", \"permission_uuid\" from \"authz_role_permissions\""
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"expires_at\" from \"authz_assignments\" where \"holder_type\" = $1 and \"holder_uuid\" = $2 and \"role_uuid\" = $3 and ((\"scope_type\" = $4 and \"scope_uuid\" = $5)) limit $6"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_assignments\" (\"created_at\", \"expires_at\", \"holder_type\", \"holder_uuid\", \"role_uuid\", \"scope_type\", \"scope_uuid\", \"uuid\") values ($1, $2, $3, $4, $5, $6, $7, $8)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.revoke/trx",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"version\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"assignable_at\" from \"authz_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"scope_type\", \"owner_scope_key\", \"rank\" from \"authz_roles\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"role_uuid\", \"permission_uuid\" from \"authz_role_permissions\""
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "delete from \"authz_assignments\" where \"holder_type\" = $1 and \"holder_uuid\" = $2 and \"role_uuid\" in ($3) and ((\"scope_type\" = $4 and \"scope_uuid\" = $5))"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.deny/trx",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"version\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"assignable_at\" from \"authz_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"scope_type\", \"owner_scope_key\", \"rank\" from \"authz_roles\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"role_uuid\", \"permission_uuid\" from \"authz_role_permissions\""
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "select * from \"authz_denies\" where \"holder_type\" = $1 and \"holder_uuid\" = $2 and \"permission_uuid\" = $3 and ((\"scope_type\" = $4 and \"scope_uuid\" = $5)) limit $6"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_denies\" (\"created_at\", \"holder_type\", \"holder_uuid\", \"permission_uuid\", \"scope_type\", \"scope_uuid\", \"uuid\") values ($1, $2, $3, $4, $5, $6, $7)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.removeDeny/trx",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"version\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"assignable_at\" from \"authz_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"scope_type\", \"owner_scope_key\", \"rank\" from \"authz_roles\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"role_uuid\", \"permission_uuid\" from \"authz_role_permissions\""
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "delete from \"authz_denies\" where \"holder_type\" = $1 and \"holder_uuid\" = $2 and \"permission_uuid\" = $3 and ((\"scope_type\" = $4 and \"scope_uuid\" = $5))"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.relate/trx",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"expires_at\" from \"authz_relations\" where \"partition_key\" = $1 and \"object_type\" = $2 and \"object_uuid\" = $3 and \"relation\" = $4 and \"subject_type\" = $5 and \"subject_uuid\" = $6 and (\"subject_relation\" = $7 or \"subject_relation\" is null) limit $8"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_relations\" (\"created_at\", \"expires_at\", \"object_type\", \"object_uuid\", \"partition_key\", \"relation\", \"subject_partition\", \"subject_relation\", \"subject_type\", \"subject_uuid\", \"uuid\") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.unrelate/trx",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "delete from \"authz_relations\" where \"partition_key\" = $1 and \"object_type\" = $2 and \"object_uuid\" = $3 and \"relation\" = $4 and \"subject_type\" = $5 and \"subject_uuid\" = $6 and (\"subject_relation\" = $7 or \"subject_relation\" is null)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.deny/trx",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"expires_at\" from \"authz_relations\" where \"partition_key\" = $1 and \"object_type\" = $2 and \"object_uuid\" = $3 and \"relation\" = $4 and \"subject_type\" = $5 and \"subject_uuid\" = $6 and (\"subject_relation\" = $7 or \"subject_relation\" is null) limit $8"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_relations\" (\"created_at\", \"expires_at\", \"object_type\", \"object_uuid\", \"partition_key\", \"relation\", \"subject_partition\", \"subject_relation\", \"subject_type\", \"subject_uuid\", \"uuid\") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.removeDeny/trx",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "delete from \"authz_relations\" where \"partition_key\" = $1 and \"object_type\" = $2 and \"object_uuid\" = $3 and \"relation\" = $4 and \"subject_type\" = $5 and \"subject_uuid\" = $6 and (\"subject_relation\" = $7 or \"subject_relation\" is null)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "scopes.attached/trx",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_scope_outbox\" (\"actor_type\", \"actor_uuid\", \"applied_at\", \"attempts\", \"child_type\", \"child_uuid\", \"created_at\", \"last_error\", \"op\", \"parent_type\", \"parent_uuid\") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning \"id\""
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "scopes.moved/trx",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_scope_outbox\" (\"actor_type\", \"actor_uuid\", \"applied_at\", \"attempts\", \"child_type\", \"child_uuid\", \"created_at\", \"last_error\", \"op\", \"parent_type\", \"parent_uuid\") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning \"id\""
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "scopes.detached/trx",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "insert into \"authz_scope_outbox\" (\"actor_type\", \"actor_uuid\", \"applied_at\", \"attempts\", \"child_type\", \"child_uuid\", \"created_at\", \"last_error\", \"op\", \"parent_type\", \"parent_uuid\") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning \"id\""
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "freeze.freeze",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "update \"authz_catalog_version\" set \"freeze_reason\" = $1, \"freeze_holder\" = $2, \"freeze_until_ms\" = $3, \"freeze_fence\" = freeze_fence + 1, \"updated_at\" = $4 where \"id\" = $5 and (\"freeze_reason\" is null or (\"freeze_until_ms\" is not null and \"freeze_until_ms\" <= $6 and (\"freeze_holder\" is null or NOT (substr(freeze_holder, 1, 9) COLLATE \"C\" = $7))))"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "freeze.freezeStatus",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "freeze.unfreeze",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"freeze_reason\", \"freeze_holder\", \"freeze_until_ms\", \"freeze_fence\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "update \"authz_catalog_version\" set \"freeze_reason\" = $1, \"freeze_holder\" = $2, \"freeze_until_ms\" = $3, \"updated_at\" = $4 where \"id\" = $5 and \"freeze_fence\" = $6 and (\"freeze_holder\" = $7)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "read.authorize",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"version\" from \"authz_catalog_version\" where \"id\" = $1"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"assignable_at\" from \"authz_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"uuid\", \"slug\", \"scope_type\", \"owner_scope_key\", \"rank\" from \"authz_roles\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select \"role_uuid\", \"permission_uuid\" from \"authz_role_permissions\""
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select 'deny' as foto_kind, \"scope_type\" as \"foto_scope_type\", \"scope_uuid\" as \"foto_scope_uuid\", null as foto_role, \"permission_uuid\" as \"foto_permission\" from \"authz_denies\" where \"holder_type\" = $1 and \"holder_uuid\" = $2 and \"permission_uuid\" = $3 and ((\"scope_type\" = $4 and \"scope_uuid\" = $5) or (\"scope_type\" = $6 and \"scope_uuid\" = $7)) union all select 'grant' as foto_kind, \"a\".\"scope_type\" as \"foto_scope_type\", \"a\".\"scope_uuid\" as \"foto_scope_uuid\", \"a\".\"role_uuid\" as \"foto_role\", null as foto_permission from \"authz_assignments\" as \"a\" inner join \"authz_role_permissions\" as \"rp\" on \"rp\".\"role_uuid\" = \"a\".\"role_uuid\" inner join \"authz_roles\" as \"r\" on \"r\".\"uuid\" = \"a\".\"role_uuid\" where \"rp\".\"permission_uuid\" = $8 and \"a\".\"holder_type\" = $9 and \"a\".\"holder_uuid\" = $10 and ((\"a\".\"scope_type\" = $11 and \"a\".\"scope_uuid\" = $12 and \"r\".\"scope_type\" = $13 and (\"r\".\"owner_scope_key\" = $14 or \"r\".\"owner_scope_key\" in ($15, $16))) or (\"a\".\"scope_type\" = $17 and \"a\".\"scope_uuid\" = $18 and \"r\".\"scope_type\" = $19 and (\"r\".\"owner_scope_key\" = $20 or \"r\".\"owner_scope_key\" in ($21)))) and (\"a\".\"expires_at\" is null or \"a\".\"expires_at\" > $22)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  }
+]

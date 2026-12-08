@@ -1,0 +1,505 @@
+[
+  {
+    "op": "roles.grant/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `version` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `slug`, `assignable_at` from `authz_permissions`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `slug`, `scope_type`, `owner_scope_key`, `rank` from `authz_roles`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `role_uuid`, `permission_uuid` from `authz_role_permissions`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `expires_at` from `authz_assignments` where `holder_type` = ? and `holder_uuid` = ? and `role_uuid` = ? and ((`scope_type` = ? and `scope_uuid` = ?)) limit ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "insert into `authz_assignments` (`created_at`, `expires_at`, `holder_type`, `holder_uuid`, `role_uuid`, `scope_type`, `scope_uuid`, `uuid`) values (?, ?, ?, ?, ?, ?, ?, ?)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.revoke/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `version` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `slug`, `assignable_at` from `authz_permissions`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `slug`, `scope_type`, `owner_scope_key`, `rank` from `authz_roles`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `role_uuid`, `permission_uuid` from `authz_role_permissions`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "delete from `authz_assignments` where `holder_type` = ? and `holder_uuid` = ? and `role_uuid` in (?) and ((`scope_type` = ? and `scope_uuid` = ?))"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.deny/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `version` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `slug`, `assignable_at` from `authz_permissions`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `slug`, `scope_type`, `owner_scope_key`, `rank` from `authz_roles`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `role_uuid`, `permission_uuid` from `authz_role_permissions`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select * from `authz_denies` where `holder_type` = ? and `holder_uuid` = ? and `permission_uuid` = ? and ((`scope_type` = ? and `scope_uuid` = ?)) limit ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "insert into `authz_denies` (`created_at`, `holder_type`, `holder_uuid`, `permission_uuid`, `scope_type`, `scope_uuid`, `uuid`) values (?, ?, ?, ?, ?, ?, ?)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.removeDeny/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `version` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `slug`, `assignable_at` from `authz_permissions`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `slug`, `scope_type`, `owner_scope_key`, `rank` from `authz_roles`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `role_uuid`, `permission_uuid` from `authz_role_permissions`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "delete from `authz_denies` where `holder_type` = ? and `holder_uuid` = ? and `permission_uuid` = ? and ((`scope_type` = ? and `scope_uuid` = ?))"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.relate/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "BEGIN;"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `expires_at` from `authz_relations` where `partition_key` = ? and `object_type` = ? and `object_uuid` = ? and `relation` = ? and `subject_type` = ? and `subject_uuid` = ? and (`subject_relation` = ? or `subject_relation` is null) limit ?"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "insert into `authz_relations` (`created_at`, `expires_at`, `object_type`, `object_uuid`, `partition_key`, `relation`, `subject_partition`, `subject_relation`, `subject_type`, `subject_uuid`, `uuid`) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "COMMIT;"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.unrelate/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "delete from `authz_relations` where `partition_key` = ? and `object_type` = ? and `object_uuid` = ? and `relation` = ? and `subject_type` = ? and `subject_uuid` = ? and (`subject_relation` = ? or `subject_relation` is null)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.deny/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "BEGIN;"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `expires_at` from `authz_relations` where `partition_key` = ? and `object_type` = ? and `object_uuid` = ? and `relation` = ? and `subject_type` = ? and `subject_uuid` = ? and (`subject_relation` = ? or `subject_relation` is null) limit ?"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "insert into `authz_relations` (`created_at`, `expires_at`, `object_type`, `object_uuid`, `partition_key`, `relation`, `subject_partition`, `subject_relation`, `subject_type`, `subject_uuid`, `uuid`) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      },
+      {
+        "conn": "trx",
+        "knex": "primary:w",
+        "sql": "COMMIT;"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.removeDeny/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "delete from `authz_relations` where `partition_key` = ? and `object_type` = ? and `object_uuid` = ? and `relation` = ? and `subject_type` = ? and `subject_uuid` = ? and (`subject_relation` = ? or `subject_relation` is null)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "scopes.attached/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "insert into `authz_scope_outbox` (`actor_type`, `actor_uuid`, `applied_at`, `attempts`, `child_type`, `child_uuid`, `created_at`, `last_error`, `op`, `parent_type`, `parent_uuid`) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "scopes.moved/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "insert into `authz_scope_outbox` (`actor_type`, `actor_uuid`, `applied_at`, `attempts`, `child_type`, `child_uuid`, `created_at`, `last_error`, `op`, `parent_type`, `parent_uuid`) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "scopes.detached/fuera",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "insert into `authz_scope_outbox` (`actor_type`, `actor_uuid`, `applied_at`, `attempts`, `child_type`, `child_uuid`, `created_at`, `last_error`, `op`, `parent_type`, `parent_uuid`) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.grant/trx",
+    "outcome": "E_AUTHZ_BACKEND_TIMEOUT",
+    "statements": [],
+    "knexes": 0,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.revoke/trx",
+    "outcome": "E_AUTHZ_BACKEND_TIMEOUT",
+    "statements": [],
+    "knexes": 0,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.deny/trx",
+    "outcome": "E_AUTHZ_BACKEND_TIMEOUT",
+    "statements": [],
+    "knexes": 0,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "roles.removeDeny/trx",
+    "outcome": "E_AUTHZ_BACKEND_TIMEOUT",
+    "statements": [],
+    "knexes": 0,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.relate/trx",
+    "outcome": "E_AUTHZ_BACKEND_TIMEOUT",
+    "statements": [],
+    "knexes": 0,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.unrelate/trx",
+    "outcome": "E_AUTHZ_BACKEND_TIMEOUT",
+    "statements": [],
+    "knexes": 0,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.deny/trx",
+    "outcome": "E_AUTHZ_BACKEND_TIMEOUT",
+    "statements": [],
+    "knexes": 0,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "relations.removeDeny/trx",
+    "outcome": "E_AUTHZ_BACKEND_TIMEOUT",
+    "statements": [],
+    "knexes": 0,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "scopes.attached/trx",
+    "outcome": "E_AUTHZ_BACKEND_TIMEOUT",
+    "statements": [],
+    "knexes": 0,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "scopes.moved/trx",
+    "outcome": "E_AUTHZ_BACKEND_TIMEOUT",
+    "statements": [],
+    "knexes": 0,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "scopes.detached/trx",
+    "outcome": "E_AUTHZ_BACKEND_TIMEOUT",
+    "statements": [],
+    "knexes": 0,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "freeze.freeze",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "update `authz_catalog_version` set `freeze_reason` = ?, `freeze_holder` = ?, `freeze_until_ms` = ?, `freeze_fence` = freeze_fence + 1, `updated_at` = ? where `id` = ? and (`freeze_reason` is null or (`freeze_until_ms` is not null and `freeze_until_ms` <= ? and (`freeze_holder` is null or NOT (substr(freeze_holder, 1, 9) = ?))))"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "freeze.freezeStatus",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "freeze.unfreeze",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "update `authz_catalog_version` set `freeze_reason` = ?, `freeze_holder` = ?, `freeze_until_ms` = ?, `updated_at` = ? where `id` = ? and `freeze_fence` = ? and (`freeze_holder` = ?)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  },
+  {
+    "op": "read.authorize",
+    "outcome": "ok",
+    "statements": [
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `version` from `authz_catalog_version` where `id` = ?"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `slug`, `assignable_at` from `authz_permissions`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `uuid`, `slug`, `scope_type`, `owner_scope_key`, `rank` from `authz_roles`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select `role_uuid`, `permission_uuid` from `authz_role_permissions`"
+      },
+      {
+        "conn": "fuera",
+        "knex": "primary:w",
+        "sql": "select 'deny' as foto_kind, `scope_type` as `foto_scope_type`, `scope_uuid` as `foto_scope_uuid`, null as foto_role, `permission_uuid` as `foto_permission` from `authz_denies` where `holder_type` = ? and `holder_uuid` = ? and `permission_uuid` = ? and ((`scope_type` = ? and `scope_uuid` = ?) or (`scope_type` = ? and `scope_uuid` = ?)) union all select 'grant' as foto_kind, `a`.`scope_type` as `foto_scope_type`, `a`.`scope_uuid` as `foto_scope_uuid`, `a`.`role_uuid` as `foto_role`, null as foto_permission from `authz_assignments` as `a` inner join `authz_role_permissions` as `rp` on `rp`.`role_uuid` = `a`.`role_uuid` inner join `authz_roles` as `r` on `r`.`uuid` = `a`.`role_uuid` where `rp`.`permission_uuid` = ? and `a`.`holder_type` = ? and `a`.`holder_uuid` = ? and ((`a`.`scope_type` = ? and `a`.`scope_uuid` = ? and `r`.`scope_type` = ? and (`r`.`owner_scope_key` = ? or `r`.`owner_scope_key` in (?, ?))) or (`a`.`scope_type` = ? and `a`.`scope_uuid` = ? and `r`.`scope_type` = ? and (`r`.`owner_scope_key` = ? or `r`.`owner_scope_key` in (?)))) and (`a`.`expires_at` is null or `a`.`expires_at` > ?)"
+      }
+    ],
+    "knexes": 1,
+    "connectionsAdded": [],
+    "connectionsRemoved": []
+  }
+]

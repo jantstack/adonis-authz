@@ -15,6 +15,74 @@ import type { CatalogSource } from './catalog/catalog.js'
 import { AuthorizationConfigError } from './errors.js'
 import type { RelationsConfig } from './relations/define_relations_config.js'
 
+/** La forma de `writeAuthorityPool` (2.5.3 · E3b): solo estas dos claves. */
+export interface WriteAuthorityPoolOption {
+  /** Conexiones de la reserva (entero de 1 a 32). */
+  max: number
+  /** Espera máxima de una conexión de la reserva (ms); por defecto, el 80 % del plazo total más pequeño. */
+  acquireTimeoutMs?: number
+}
+
+/** Tope de `writeAuthorityPool.max`. */
+export const WRITE_AUTHORITY_POOL_MAX = 32
+
+/** El plazo de las sentencias del lease del freeze (`acquire`/`renew`/`release` no reciben `freezeTimeoutMs`). */
+const FREEZE_LEASE_STATEMENT_TIMEOUT_MS = 5_000
+
+/**
+ * El techo ESTRICTO de `writeAuthorityPool.acquireTimeoutMs` que se conoce en la config raíz:
+ * `min(freezeTimeoutMs ?? 5000, 5000)`. El `timeoutMs` del catálogo vive en el driver y se compara al resolverlo.
+ */
+export function writeAuthorityAcquireCeiling(freezeTimeoutMs: unknown): number {
+  const freeze = typeof freezeTimeoutMs === 'number' && Number.isFinite(freezeTimeoutMs) && freezeTimeoutMs > 0 ? freezeTimeoutMs : 5_000
+  return Math.min(freeze, FREEZE_LEASE_STATEMENT_TIMEOUT_MS)
+}
+
+/**
+ * **Valida la forma de `writeAuthorityPool`** (2.5.3 · E3b, condiciones 3 y 8 del juez): `undefined` es «apagada»; lo
+ * único que se acepta es un objeto PLANO con `max` (entero 1-32) y, opcional, `acquireTimeoutMs` (entero ≥ 1 y
+ * estrictamente menor que `writeAuthorityAcquireCeiling(freezeTimeoutMs)`). Una transacción, un `QueryClient`, una
+ * función, `true` o `null` no son la opción: la señal de la reserva nunca es un cliente (500 `E_AUTHZ_CONFIG`).
+ */
+export function assertWriteAuthorityPoolOption(value: unknown, freezeTimeoutMs: unknown, where = 'writeAuthorityPool'): void {
+  if (value === undefined) return
+  const proto = value !== null && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined
+  if (value === null || typeof value !== 'object' || Array.isArray(value) || (proto !== Object.prototype && proto !== null)) {
+    throw new AuthorizationConfigError(
+      `${where}: se esperaba { max, acquireTimeoutMs? } (un objeto plano) y llegó ` +
+        `${value === null ? 'null' : typeof value === 'object' ? `una instancia de ${proto?.constructor?.name ?? 'otra clase'}` : typeof value}. ` +
+        `La reserva de la autoridad la deriva el paquete de la conexión primaria: no acepta una transacción, un ` +
+        `QueryClient ni una función.`
+    )
+  }
+  const option = value as Record<string, unknown>
+  for (const key of Object.keys(option)) {
+    if (key === 'max' || key === 'acquireTimeoutMs') continue
+    throw new AuthorizationConfigError(
+      `${where}: la clave '${key}' no existe (claves válidas: max, acquireTimeoutMs). Ninguna clave del config se ` +
+        `descarta en silencio.`
+    )
+  }
+  const max = option.max
+  if (typeof max !== 'number' || !Number.isInteger(max) || max < 1 || max > WRITE_AUTHORITY_POOL_MAX) {
+    throw new AuthorizationConfigError(
+      `${where}.max tiene que ser un entero de 1 a ${WRITE_AUTHORITY_POOL_MAX} (llegó ${JSON.stringify(max)}): son las ` +
+        `conexiones de MÁS por proceso que puede abrir la reserva.`
+    )
+  }
+  const acquire = option.acquireTimeoutMs
+  if (acquire === undefined) return
+  const ceiling = writeAuthorityAcquireCeiling(freezeTimeoutMs)
+  if (typeof acquire !== 'number' || !Number.isInteger(acquire) || acquire < 1 || acquire >= ceiling) {
+    throw new AuthorizationConfigError(
+      `${where}.acquireTimeoutMs tiene que ser un entero >= 1 y ESTRICTAMENTE menor que ${ceiling} ms ` +
+        `(min(freezeTimeoutMs, 5000)) (llegó ${JSON.stringify(acquire)}): con una espera igual o mayor que el plazo ` +
+        `total de la lectura, una petición ya vencida (503) seguiría en la cola de la reserva. Quítalo para usar el ` +
+        `defecto (el 80 % de ese mínimo).`
+    )
+  }
+}
+
 /**
  * Config del sistema de autorización. Todo lo específico del consumidor
  * entra por aquí: qué drivers existen, cuál está activo, cómo se llaman sus
@@ -202,6 +270,25 @@ export interface AuthorizationConfig {
    * hereda el `RelationsManager` del provider.
    */
   freezeTimeoutMs?: number
+
+  /**
+   * **Reserva de conexiones para la AUTORIDAD de las escrituras** (2.5.3 · E3b, opt-in, apagada por defecto). Con
+   * `{ transaction }`, la escritura va por la transacción del llamante y la autoridad (la barrera del freeze y el
+   * catálogo) por OTRA conexión del mismo pool: N escrituras a la vez, cada una con su transacción abierta y
+   * `pool.max = N`, esperan todas una conexión que ninguna suelta (503 a `freezeTimeoutMs`, medido en PostgreSQL y
+   * MySQL). Encendida, el paquete deriva de la conexión PRIMARIA (su config de escritura, sin `replicas`, con su
+   * `pool.afterCreate`) un pool pequeño (`min: 0`, `max`) registrado en Lucid como
+   * `<primaria>~authz-write-authority~<n>`, y por él lee SOLO la autoridad de las escrituras. Nada más cambia de
+   * carril: `authorize` y las demás lecturas siguen en el pool general.
+   *
+   * - `max`: entero de 1 a 32 (conexiones de más por proceso, como mucho).
+   * - `acquireTimeoutMs`: espera máxima de una conexión de la reserva; entero ≥ 1 y ESTRICTAMENTE menor que
+   *   `min(freezeTimeoutMs, 5000)` (y que el `timeoutMs` del catálogo del driver). Por defecto, el 80 % de ese mínimo.
+   *
+   * Cualquier otra forma —una transacción, un `QueryClient`, una función, `true`, `null`, otra clave— es 500
+   * `E_AUTHZ_CONFIG`. SQLite en memoria la rechaza (500): la base vive dentro de una sola conexión.
+   */
+  writeAuthorityPool?: WriteAuthorityPoolOption
 
   /**
    * Toda escritura (`grant`, `revoke`, `deny`, `removeDeny`, `scopes.*`)
@@ -396,6 +483,7 @@ export const AUTHORIZATION_CONFIG_KEYS = Object.freeze({
     'catalogs',
     'clock',
     'freezeTimeoutMs',
+    'writeAuthorityPool',
     'requireActor',
     'requireTransactionalWrites',
     'requireWithin',
@@ -539,4 +627,6 @@ export function assertAuthorizationConfigShape(config: unknown): void {
     assertConfigBlock(c[block], block)
     assertKnownConfigKeys(c[block], AUTHORIZATION_CONFIG_KEYS[block], block)
   }
+  // 2.5.3 · E3b: la forma de la reserva (y su techo conocido en la raíz) se valida con el resto del config.
+  assertWriteAuthorityPoolOption(c.writeAuthorityPool, c.freezeTimeoutMs)
 }
