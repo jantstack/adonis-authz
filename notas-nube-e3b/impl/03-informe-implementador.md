@@ -18,6 +18,7 @@ coordinador en `3564e4c`): `:memory:` 2371 / 0 / 24 · sqlite-file 2395 / 0 / 24
 | C2 | 2387 / 0 / 36 | 2412 / 6 / 29 | 2535 / 8 / 8 ¹ | 2560 / 8 / 8 ² |
 | C3 | 2389 / 0 / 50 | 2429 / 1 / 33 | 2557 / 2 / 8 | 2580 / 2 / 10 |
 | C4 | 2390 / 0 / 62 | 2441 / 1 / 34 | 2569 / 2 / 8 ³ | 2592 / 2 / 10 ³ |
+| C5 | 2396 / 0 / 67 | 2452 / 0 / 35 | 2584 / 0 / 8 | 2606 / 0 / 10 ⁴ |
 
 ¹ Primera pasada: 2534 + 1 rojo, P13 (`7.4 · P13 … N=150`, plazo del test); repetida una vez: verde.
 ² Primera y segunda pasada: 2559 + 1 rojo, P13 por plazo; tercera: verde. Comprobado [E] que P13 solo, en frío, vence
@@ -29,6 +30,8 @@ una segunda vez en MySQL. Declarado.
 igual el plazo en PG; y en el árbol de C4, con `--timeout=30000`, P13 pasa en PG y en MySQL (3/3). Es el plazo del test en
 esta máquina, no C4: el camino de relaciones no toca `CatalogCache` ni `#resolvedRoles`. No se repitió una tercera vez.
 **PROVISIONAL**: se confirma C4 con P13 rojo en PG/MySQL; el coordinador decide si eso vale como verde.
+⁴ C5, MySQL: dos pasadas, y en las dos el ÚNICO rojo es P13 por plazo (`Error: Test timeout`; 2606 + 1). PG pasó entero
+a la primera (P13 incluido). Misma lectura que ³. **PROVISIONAL** igual que en C4.
 
 ## C1 · foto previa, clave sin efecto, tests en rojo
 
@@ -211,3 +214,63 @@ mutantes).
   carril de escritura; `#resolvedRoles` lee por `[WRITE_VIEW](this.#lane)` (esta última sin mutante propio: su diente de
   comportamiento es CA-14 roles, en C5). Dos meta-casos nuevos (un carril sin plazo; `view()` que mira el carril).
 - typecheck limpio [E]. Ningún assert existente cambiado.
+
+## C5 · el driver `database` y la capacidad (`01f2647`)
+
+Ficheros: `src/types.ts` (clave D15 opcional `writeAuthorityPool`, en `AUTHORIZATION_DRIVER_CAPABILITY_KEYS`, normalizada a
+`false`; método opcional `withWriteAuthorityPool?(lane)`), `src/drivers/database_driver.ts` (capacidad `true` salvo con un
+`catalog` inyectado sin `[WRITE_VIEW]`; `withWriteAuthorityPool` como vista por prototipo, como `withClock`; `grant`,
+`revoke` (vía `writeCatalog`), `deny` y `removeDeny` (vía `findPermission(slug, lane)`) leen el catálogo por el carril),
+`src/manager.ts` (`driver()` aplica la vista solo si la capacidad es `true`; si no, aviso), `src/catalog/catalog_cache.ts`
+(`#laneFor`, CA-18), `src/testing/contract.ts` (las dos caras del par), los tests firmados (abajo), las tres specs de E3b
+y la guardia.
+
+- **Apagada = hoy [L+E]:** sin `writeAuthorityPool` en el config, `#lane` es `undefined`: `driver()` no entra en el bloque
+  nuevo, el driver no recibe vista (`writeLane` queda `undefined`) y las cuatro escrituras hacen `this.catalog.view()` /
+  `writeCatalog()` como antes. La única diferencia visible apagada es la clave nueva en `capabilities()`, firmada (A-2).
+- **El aviso** (una vez por manager raíz; se silencia con `warnOnOptInSecurity: false`): «authz: writeAuthorityPool está
+  encendida pero el driver '<default>' no declara la capacidad writeAuthorityPool: la barrera del freeze sale por la
+  reserva, pero el catálogo de sus escrituras sigue por el pool general (con ese pool retenido por tus transacciones, una
+  escritura con { transaction } puede esperar). Silencia este aviso con warnOnOptInSecurity: false.»
+- **CA-18, diseño del recorte:** un `acquireTimeoutMs` EXPLÍCITO ≥ `timeoutMs` del driver/caché es 500 `E_AUTHZ_CONFIG`
+  (en `driver()` por `withWriteAuthorityPool` y en `CatalogCache.#laneFor`); el DEFAULT se recorta a
+  `max(1, floor(0.8 × min(acquire, timeoutMs)))` (derivando la reserva con `writeAuthorityPoolFrom(…, undefined, lane.db)`),
+  así la espera de una conexión de la reserva nunca se come todo el plazo de la sentencia.
+- **CA verdes en C5 [E]:** CA-1(b) y CA-14 roles (sin `.fails()`), CA-8 por el driver (grant, deny, revoke), CA-18 (parte
+  catálogo), CA-21(a) y (b) por el runner, CA-21(b) en la spec (vista con la capacidad a `false`), CA-22 (aviso),
+  CA-23(b) (versión ilegible dentro de la trx → `E_AUTHZ_BACKEND_UNAVAILABLE`, PG/MySQL).
+- **Rojo visto [E]** antes del código: PG 9, MySQL 9, sqlite-file 7 (specs de E3b) y `:memory:` 7 (las cuentas de
+  `contract_harness`, el D-5 de `capabilities` y CA-18) — `impl/C5-rojo.{pg,mysql,sqlite-file,sqlite}.log`. No visto rojo
+  en su forma final: la cara `true` del runner con la cadena pre-resuelta (ver desviación); su diente se comprobó por
+  mutación [E]: con `grant` leyendo `this.catalog.view()`, la cara sale roja en PG («colgada», 5 de 450).
+- **Asserts existentes cambiados — LISTA CERRADA (coincide con la firmada, A-2) [E]:**
+  - `tests/contract_harness.spec.ts`: las diez cuentas, +1 cada una — `:110` 43, `:111` 56, `:112` 75, `:144` 69,
+    `:190` 88, `:224` 83, `:233` 92, `:297` 43, `:300` 93 (mensaje «(88 + 5)»), `:340` 79 (líneas tras el comentario
+    explicativo de 4 líneas que se añadió encima).
+  - `tests/capabilities.spec.ts:45` `ROLE_KEYS` + `'writeAuthorityPool'` (lo usan `:215-216`).
+  - `tests/openfga_facts.spec.ts:3346` literal de capacidades de `database` + `writeAuthorityPool: true` (12 claves).
+  - `tests/contract.spec.ts:96` `CAPABILITIES_TODAY` + `writeAuthorityPool: true` (config del arnés).
+  - `tests/guard_surface.spec.ts:5982` fila `withWriteAuthorityPool` de `DB_NOT_FACT_READS`.
+  Ningún otro assert existente cambió: el resto del diff de C5 son specs y reglas de E3b añadidas en C1–C4.
+- **Mutantes nuevos (2) [E]:** `check:guard-mutants --only capability.ignored,capability.no-warning` 2/2 muertos en
+  `:memory:` y 2/2 en sqlite-file, con el motivo leído:
+
+  | Mutante | Tipo | Muere en |
+  |---|---|---|
+  | `capability.ignored` | 2 | sección (8): con una vista incapaz que trae su propio `withWriteAuthorityPool`, el driver resuelto no es la vista incapaz |
+  | `capability.no-warning` | 2 | sección (8): «sin la capacidad, un aviso por manager raíz» (0 avisos) |
+
+- **Reglas de fuente nuevas:** en el driver, `writeLane` solo dentro de `grant`/`deny`/`removeDeny`/`writeCatalog`/
+  `withWriteAuthorityPool`; `#laneFor` entra en la lista de miembros sin `transaction`; la regla «`writeAuthorityPool`
+  fuera del ctor» del manager ignora `capabilities?.writeAuthorityPool`, `withWriteAuthorityPool` y los literales de texto.
+  Sin mutante propio: la regla del `writeLane` del driver y la lectura de `#resolvedRoles` (sus dientes de comportamiento
+  son CA-14 roles y CA-8 por el driver).
+- **Desviaciones:**
+  - **Cara `true` del runner, cadena pre-resuelta (PROVISIONAL).** En PG y MySQL el arnés `database (árbol SQL)` lee el
+    árbol por el pool GENERAL (`sqlScopeTree(db)`, sin la receta D-9), así que con el pool agotado la escritura colgaba
+    por la lectura del árbol del CONSUMIDOR, no por la autoridad. La cara resuelve la cadena del scope antes de agotar el
+    pool y la sirve al manager (`scopes.resolveChain`) y al driver (`withChainResolver`); juzga solo la autoridad, que es
+    lo que dice CA-21(a). Alternativa no tomada: cambiar el arnés a `alsScopeResolver` (tocaría todos los casos del arnés).
+  - **CA-22 (aviso):** el manager lleva `scopes.acceptScopeDriftRisk: true` (openfga declara `hierarchyFacts` y sin eso el
+    manager lanza `ScopeDriftUnguardedError` antes del aviso). Es un test nuevo de E3b, no un assert existente.
+- typecheck limpio [E]. Suites de C5 en la tabla de cifras.
