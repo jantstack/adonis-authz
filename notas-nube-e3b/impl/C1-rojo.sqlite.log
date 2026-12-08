@@ -1,0 +1,16 @@
+# C1 · rojo de CA-18 (forma de writeAuthorityPool) con src/define_config.ts de 2.5.2 (git show HEAD) — :memory:
+✖✖✖[suite] base destruida: :memory:
+[31mℹ AuthorizationConfigError: defineConfig: la clave 'writeAuthorityPool' en la raíz no existe (claves válidas en la raíz: default, drivers, holderTypes, openfga, scopes, catalogs, clock, freezeTimeoutMs, requireActor, requireTransactionalWrites, requireWithin, warnOnOptInSecurity, delegablePermissions, relations, hooks). Ninguna clave del config se descarta en silencio (plan 2.5 · B2): un typo ('requireWithing') sería una política que crees activa y no lo está. Quítala o corrige el nombre.[39m
+   [2m500[22m [2m┃[22m      [31mif[0m (tombstone [34m!==[0m [33mundefined[0m) [31mthrow[0m [31mnew[0m [33mAuthorizationConfigError[0m(tombstone)
+ [41m❯ 502 ┃      throw new AuthorizationConfigError([49m
+   [2m503[22m [2m┃[22m        [32m`defineConfig: la clave [0m[31m${[0mwhere[31m}[0m[32m no existe (claves válidas en [0m[31m${[0mpath [34m===[0m '' ? 'la raíz' [34m:[0m path[31m}[0m[32m: [0m[31m${[0mknown[34m.[0m[35mjoin[0m([32m', '[0m)[31m}[0m[32m). `[0m [34m+[0m
+   [2m504[22m [2m┃[22m          [32m`Ninguna clave del config se descarta en silencio (plan 2.5 · B2): un typo ('requireWithing') sería una `[0m [34m+[0m
+❯ E3b · CA-18 · la forma de writeAuthorityPool (defineConfig y el constructor del manager) / max fuera de 1..32 o no entero, acquireTimeoutMs no entero, < 1 o ≥ min(freezeTimeoutMs, 5000), o una clave de más ⇒ 500 E_AUTHZ_CONFIG que nombra la opción
+[31mℹ AssertionError: defineConfig · max 1.5: la clave tiene que existir: expected 'defineConfig: la clave \'writeAuthori…' to not include 'la clave \'writeAuthorityPool\' en la…'[39m
+   [2m32[22m [2m┃[22m    assert[34m.[0m[35misNotNull[0m(caught[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: tenía que ser 500 E_AUTHZ_CONFIG`[0m)
+ [41m❯ 36 ┃    assert.notInclude(caught.message, "la clave 'writeAuthorityPool' en la raíz no existe", `${label}: la clave tiene que existir`)[49m
+[31mℹ AssertionError: defineConfig · transacción de Lucid: la clave tiene que existir: expected 'defineConfig: la clave \'writeAuthori…' to not include 'la clave \'writeAuthorityPool\' en la…'[39m
+   [2m32[22m [2m┃[22m    assert[34m.[0m[35misNotNull[0m(caught[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: tenía que ser 500 E_AUTHZ_CONFIG`[0m)
+ [41m❯ 36 ┃    assert.notInclude(caught.message, "la clave 'writeAuthorityPool' en la raíz no existe", `${label}: la clave tiene que existir`)[49m
+ FAILED 
+Tests  3 failed (3)
