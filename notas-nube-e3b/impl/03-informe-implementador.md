@@ -17,12 +17,18 @@ coordinador en `3564e4c`): `:memory:` 2371 / 0 / 24 · sqlite-file 2395 / 0 / 24
 | C1 | 2375 / 0 / 36 | 2400 / 6 / 29 | 2523 / 8 / 8 | 2548 / 8 / 8 |
 | C2 | 2387 / 0 / 36 | 2412 / 6 / 29 | 2535 / 8 / 8 ¹ | 2560 / 8 / 8 ² |
 | C3 | 2389 / 0 / 50 | 2429 / 1 / 33 | 2557 / 2 / 8 | 2580 / 2 / 10 |
+| C4 | 2390 / 0 / 62 | 2441 / 1 / 34 | 2569 / 2 / 8 ³ | 2592 / 2 / 10 ³ |
 
 ¹ Primera pasada: 2534 + 1 rojo, P13 (`7.4 · P13 … N=150`, plazo del test); repetida una vez: verde.
 ² Primera y segunda pasada: 2559 + 1 rojo, P13 por plazo; tercera: verde. Comprobado [E] que P13 solo, en frío, vence
 el plazo de 2 s igual en el árbol de C1 (worktree temporal, ya quitado) que en el de C2: depende de la velocidad de la
 máquina, no de C2 (el camino de `relate`/`list*` no toca el módulo nuevo). La regla decía «repite una vez»; se repitió
 una segunda vez en MySQL. Declarado.
+³ C4: PG y MySQL, dos pasadas cada uno (la primera y la repetición), y en las dos el ÚNICO rojo es P13 por plazo
+(2569 + 1 y 2592 + 1). Comprobado [E]: P13 solo, en un worktree temporal del commit de C3 (`426d6b7`, ya quitado), vence
+igual el plazo en PG; y en el árbol de C4, con `--timeout=30000`, P13 pasa en PG y en MySQL (3/3). Es el plazo del test en
+esta máquina, no C4: el camino de relaciones no toca `CatalogCache` ni `#resolvedRoles`. No se repitió una tercera vez.
+**PROVISIONAL**: se confirma C4 con P13 rojo en PG/MySQL; el coordinador decide si eso vale como verde.
 
 ## C1 · foto previa, clave sin efecto, tests en rojo
 
@@ -150,3 +156,58 @@ y `src/relations/manager.ts` (`#lane` desde la opción en el constructor; `lane:
     `ok` puede llegar; ahora pide al menos un fallo, que todo fallo sea `E_AUTHZ_RESOLVER_FAILED` y que todo `ok` termine
     después del primer fallo. **PROVISIONAL** (interpretación del criterio de CA-4).
 - Suites [E]: las cuatro verdes en la primera pasada (sin P13). typecheck limpio [E]. Ningún assert existente cambiado.
+
+## C4 · el catálogo por carril (`18b9994`)
+
+Ficheros: `src/catalog/catalog_cache.ts` (Symbols `WRITE_VIEW`/`WRITE_FRESH_VIEW`, `#writeLoading`/`#writeChecking`, la
+versión y la carga del carril por `authorityClient(db, writeLaneConnection(lane))` con `withDeadline` por sentencia,
+instalación monótona; la línea `:271` de `readAuthzCatalogVersion` intacta), `src/manager.ts` (`#resolvedRoles` por
+`[WRITE_VIEW](this.#lane)` cuando hay carril), `tests/write_authority_catalog.spec.ts` (nuevo), `tests/write_authority_burst.spec.ts`
+(CA-16(a, b), CA-20(b, c)), `tests/write_authority_pool.spec.ts` (CA-11 `[WRITE_VIEW]`, caso aparte: el de C3 no se toca),
+`tests/helpers/write_authority.ts` (`gatePool`, `within`, `track`), guardia (`tests/guard_surface.spec.ts`, manifiesto y
+mutantes).
+
+- **Apagada = hoy [L+E]:** sin carril, `view()`, `freshView()`, `#reload`, `#sql` y `#readVersion` hacen lo de antes;
+  `writeLaneConnection(undefined)` es `undefined`, así que `authorityClient(db, undefined)` es el `authorityClient(db)` de
+  antes. La instalación monótona solo actúa con dos cargas a la vez, que sin carril no existen (un solo `#loading`).
+  `tests/catalog_cache.spec.ts` y la foto CA-17 siguen verdes sin tocarlos (CA-9(c)).
+- **CA verdes en C4 [E]:** CA-8 a nivel caché (C2.1, C2.2, C2.4 y la celda de control), CA-9(a) y (b), CA-11
+  `[WRITE_VIEW]`/`[WRITE_FRESH_VIEW]`, CA-16(a) y (b), CA-20(b) y (c), y un caso «el carril lee por la reserva de la
+  primaria actual». CA-8 por el driver (C2.3, `deny`/`findPermission`) va en C5. CA-14 roles y CA-1(b) siguen con
+  `.fails()` (C5: el catálogo del driver).
+- **Rojo visto [E]** con un stub (los Symbols existían y sus métodos lanzaban «sin implementar»): PG 13 rojos, MySQL 13,
+  sqlite-file 12 (`impl/C4-rojo.{pg,mysql,sqlite-file}.log`). CA-16(a, b) salen rojos por el montaje (el stub nunca pide
+  conexión), no por el invariante: su rojo de verdad es con mutante (abajo).
+- **Montajes:** CA-8 usa el robo del plan; CA-9(a) y CA-16 usan una COMPUERTA en el `acquire` de tarn (`gatePool`: las
+  adquisiciones a partir de la n-ésima esperan antes de pedir conexión), para dejar una carga EN VUELO justo después de leer
+  la versión sin depender de tiempos. CA-16(a) cubre `authorize`, `authorizeMany`, `hasRole`, `listScopes`, `listRoles`,
+  `listSubjects`, `listDenies`, `effectivePermissions` y una vista de `forRequest`; **no** la delegación (desviación:
+  necesita un montaje de tokens que no aporta a D-7; las lecturas de la delegación pasan por los mismos `view()`).
+- **Desviación (CA-9(b), O-6 en frío) PROVISIONAL:** «los mismos asserts» del O-6 en frío (`catalogReads == 3`) no pueden
+  valer con carriles: §2.9.3 dice que `[WRITE_FRESH_VIEW]` nunca espera la carga general, así que en frío hace la suya por la
+  reserva (3 lecturas en la primaria + 3 en la reserva; versiones: 2, como en O-6). El caso afirma eso, contando por knex.
+- **`find` reescrito (3 de 3):** `authority.catalog-load-dual` → `    const authority = authorityClient(db, writeLaneConnection(lane))\n`
+  (el `replace` sigue siendo `    const authority = db\n`). Muere en `authority.write-connection` [E].
+- **Mutantes nuevos (8) [E]:** `check:guard-mutants --only` (los 8 + el reescrito) 9/9 muertos en `:memory:` y 9/9 en
+  sqlite-file; aplicados uno a uno con el motivo leído [E]:
+
+  | Mutante | Tipo | Muere en (guardia, pata `:memory:` con primaria de fichero) | Además, en los motores [E] |
+  |---|---|---|---|
+  | `catalog.write-joins-checking` (m1) | 2 | `[WRITE_VIEW]` con `#checking` en vuelo: colgada | — |
+  | `catalog.write-joins-loading` (m2) | 2 | `[WRITE_VIEW]` con `#loading` en vuelo: colgada | — |
+  | `catalog.freshview-awaits-general` (m3) | 2 | `[WRITE_FRESH_VIEW]` con `#loading` en vuelo: colgada | — |
+  | `catalog.version-general` (m4) | 1 | fuente: `#readLaneVersion` sin `authorityClient(db, writeLaneConnection(lane))` | — |
+  | `catalog.install-older` (m5) | 2 | «instalación no monótona: la carga lenta pisó la v2» | CA-9(a) en PG |
+  | `reserve.no-deadline` | 1 | fuente: `#laneDeadline` sin `withDeadline` | CA-20(c) en PG: 1517 ms > 1200 |
+  | `reserve.authorize-through-reserve` | 2 | «una pregunta se sumó a la carga de la reserva» | CA-16(b) en PG |
+  | `reserve.hold-and-ask` | 1 | fuente: `#load` con transacción y sin el cliente del carril | (CA-14 roles, C5) |
+
+  `reserve.authorize-through-reserve` se escribió como «una pregunta sin carril se suma a la carga en vuelo de la reserva»
+  (en `#reload`), que es lo que prohíbe C2.6; la letra del plan («`view()` sin carril usa el `lane` si lo hay») no se puede
+  expresar, porque el memo no guarda ningún carril.
+- **Reglas de fuente nuevas de `authority.write-lane`:** la versión del carril y la carga piden su cliente con
+  `authorityClient(db, writeLaneConnection(lane))`; `#sql` y `#readLaneVersion` pasan por `#laneDeadline`, que envuelve en
+  `withDeadline` al `timeoutMs` del memo; ningún miembro del carril toca `transaction`; `view()`/`freshView()` no miran el
+  carril de escritura; `#resolvedRoles` lee por `[WRITE_VIEW](this.#lane)` (esta última sin mutante propio: su diente de
+  comportamiento es CA-14 roles, en C5). Dos meta-casos nuevos (un carril sin plazo; `view()` que mira el carril).
+- typecheck limpio [E]. Ningún assert existente cambiado.

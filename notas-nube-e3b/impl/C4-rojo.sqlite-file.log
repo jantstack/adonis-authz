@@ -1,0 +1,382 @@
+[suite] motor SQL: sqlite-file (/tmp/authz-sqlite-vOolGy/authz.sqlite)
+●●✔●✔●✔●✔✔✔✖✖✖●authz: writeAuthorityPool con dos tamaños de reserva para la misma conexión 'primary' (2:800 y 2:4000; max:acquireTimeoutMs): son 2 conexiones más. Usa la misma opción en todos los managers para compartir una sola reserva.
+✔◼✔✖✖✖✖✖✖✖✖✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔●✔✔✔✔✔✖✔●●✔✔●[suite] base destruida: /tmp/authz-sqlite-vOolGy/authz.sqlite
+
+ ERRORS 
+
+❯ E3b · ráfagas con writeAuthorityPool (sqlite-file) / CA-16(a) · con una carga del carril de escritura en vuelo, las LECTURAS (authorize, authorizeMany, hasRole, listScopes, listRoles, listSubjects, listDenies, effectivePermissions, una vista de forRequest) hacen CERO sentencias en la reserva y no esperan
+
+- Expected  - 1
++ Received  + 1
+
+- 1
++ 0
+
+[31mℹ AssertionError: montaje: la carga del carril de escritura espera su conexión: expected +0 to equal 1[39m
+
+ ⁃ at Assert.equal [33m(node_modules/@japa/assert/build/index.js:69:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_burst.spec.ts:401:14)[39m
+
+   [2m396[22m [2m┃[22m      } [31mas[0m any)
+   [2m397[22m [2m┃[22m      [31mconst[0m alice [34m=[0m { [31mtype[0m[34m:[0m [32m'users'[0m[34m,[0m uuid[34m:[0m [35muuidv7[0m() }
+   [2m398[22m [2m┃[22m      [31mawait[0m [31mnew[0m [33mDatabaseAuthorizationDriver[0m({ resolveChain[34m:[0m [35mresolveChainFrom[0m(tree) })[34m.[0m[35mgrant[0m(alice[34m,[0m [32m'org-editor'[0m[34m,[0m org)
+   [2m399[22m [2m┃[22m      [31mconst[0m { gate[34m,[0m pending[34m,[0m name } [34m=[0m [31mawait[0m [35mlaneLoadInFlight[0m(cache)
+   [2m400[22m [2m┃[22m      [31mtry[0m {
+ [41m❯ 401 ┃        assert.equal(gate.waiting, 1, 'montaje: la carga del carril de escritura espera su conexión')[49m
+   [2m402[22m [2m┃[22m        [31mconst[0m seen [34m=[0m [35mobserveStatements[0m()
+   [2m403[22m [2m┃[22m        [31mconst[0m reads[34m:[0m [33mArray[0m[34m<[0m[string[34m,[0m () [31m=>[0m [33mPromise[0m[34m<[0munknown[34m>[0m][34m>[0m [34m=[0m [
+   [2m404[22m [2m┃[22m          [[32m'authorize'[0m[34m,[0m () [31m=>[0m manager[34m.[0m[35mauthorize[0m(alice[34m,[0m [32m'docs:read'[0m[34m,[0m org)][34m,[0m
+   [2m405[22m [2m┃[22m          [[32m'authorizeMany'[0m[34m,[0m () [31m=>[0m manager[34m.[0m[35mauthorizeMany[0m(alice[34m,[0m [32m'docs:read'[0m[34m,[0m [org[34m,[0m [33mAPP_SCOPE[0m])][34m,[0m
+   [2m406[22m [2m┃[22m          [[32m'hasRole'[0m[34m,[0m () [31m=>[0m manager[34m.[0m[35mhasRole[0m(alice[34m,[0m [32m'org-editor'[0m[34m,[0m org)][34m,[0m
+
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+ ⁃ at async Runner$1.exec [33m(node_modules/@japa/core/build/index.js:427:4)[39m
+[1/12]─
+
+❯ E3b · ráfagas con writeAuthorityPool (sqlite-file) / CA-16(b) · C2.6: con una carga del carril de escritura RETENIDA (la reserva bloqueada) y el pool general libre, un authorize en frío termina en < 500 ms con su propia carga general
+
+- Expected  - 1
++ Received  + 1
+
+- 1
++ 0
+
+[31mℹ AssertionError: montaje: la carga del carril de escritura espera su conexión: expected +0 to equal 1[39m
+
+ ⁃ at Assert.equal [33m(node_modules/@japa/assert/build/index.js:69:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_burst.spec.ts:440:14)[39m
+
+   [2m435[22m [2m┃[22m      [31mawait[0m tree[34m.[0m[35mattach[0m(org[34m,[0m [33mAPP_SCOPE[0m)
+   [2m436[22m [2m┃[22m      [31mconst[0m cache [34m=[0m [31mnew[0m [33mCatalogCache[0m()
+   [2m437[22m [2m┃[22m      [31mconst[0m driver [34m=[0m [31mnew[0m [33mDatabaseAuthorizationDriver[0m({ resolveChain[34m:[0m [35mresolveChainFrom[0m(tree)[34m,[0m catalog[34m:[0m cache })
+   [2m438[22m [2m┃[22m      [31mconst[0m { gate[34m,[0m pending } [34m=[0m [31mawait[0m [35mlaneLoadInFlight[0m(cache)
+   [2m439[22m [2m┃[22m      [31mtry[0m {
+ [41m❯ 440 ┃        assert.equal(gate.waiting, 1, 'montaje: la carga del carril de escritura espera su conexión')[49m
+   [2m441[22m [2m┃[22m        [31mconst[0m answer [34m=[0m [31mawait[0m [35mwithin[0m(driver[34m.[0m[35mauthorize[0m({ [31mtype[0m[34m:[0m [32m'users'[0m[34m,[0m uuid[34m:[0m [35muuidv7[0m() }[34m,[0m [32m'docs:read'[0m[34m,[0m org)[34m,[0m [33m2000[0m)
+   [2m442[22m [2m┃[22m        assert[34m.[0m[35misFalse[0m(answer[34m.[0mhung[34m,[0m [32m'authorize se sumó a la promesa de la reserva'[0m)
+   [2m443[22m [2m┃[22m        assert[34m.[0m[35misUndefined[0m(answer[34m.[0merror[34m,[0m [32m`[0m[31m${[0manswer[34m.[0merror[34m?.[0mcode[31m}[0m[32m [0m[31m${[0manswer[34m.[0merror[34m?.[0mmessage[31m}[0m[32m`[0m)
+   [2m444[22m [2m┃[22m        assert[34m.[0m[35misBelow[0m(answer[34m.[0mms[34m,[0m [33m500[0m)
+   [2m445[22m [2m┃[22m        assert[34m.[0m[35misFalse[0m(pending[34m.[0msettled[34m,[0m [32m'la carga del carril de escritura seguía en vuelo'[0m)
+
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+ ⁃ at async Runner$1.exec [33m(node_modules/@japa/core/build/index.js:427:4)[39m
+[2/12]─
+
+❯ E3b · ráfagas con writeAuthorityPool (sqlite-file) / CA-20(b) · la reserva retenida entera: [WRITE_VIEW] con 'always' es 503 catalog.version en como mucho timeoutMs + 200 ms (no a los 60 s)
+
+  Comparing two different types of values. Expected string but received undefined.
+
+[31mℹ AssertionError: undefined STUB C4: sin implementar: expected undefined to equal 'E_AUTHZ_BACKEND_TIMEOUT'[39m
+
+ ⁃ at Assert.equal [33m(node_modules/@japa/assert/build/index.js:69:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_burst.spec.ts:464:14)[39m
+
+   [2m459[22m [2m┃[22m      [31mconst[0m release [34m=[0m [31mawait[0m [35mstealPool[0m([35mknexOf[0m(name)[34m.[0mclient[34m.[0mpool)
+   [2m460[22m [2m┃[22m      [31mtry[0m {
+   [2m461[22m [2m┃[22m        [31mconst[0m cache [34m=[0m [31mnew[0m [33mCatalogCache[0m({ timeoutMs[34m:[0m [33m1000[0m })
+   [2m462[22m [2m┃[22m        [31mconst[0m answer [34m=[0m [31mawait[0m [35mwithin[0m(cache[[33mWRITE_VIEW[0m](l)[34m,[0m [33m5000[0m)
+   [2m463[22m [2m┃[22m        assert[34m.[0m[35misFalse[0m(answer[34m.[0mhung)
+ [41m❯ 464 ┃        assert.equal(answer.error?.code, 'E_AUTHZ_BACKEND_TIMEOUT', `${answer.error?.code} ${answer.error?.message}`)[49m
+   [2m465[22m [2m┃[22m        assert[34m.[0m[35minclude[0m([33mString[0m(answer[34m.[0merror[34m?.[0mmessage)[34m,[0m [32m'(catalog.version)'[0m)
+   [2m466[22m [2m┃[22m        assert[34m.[0m[35misAtMost[0m(answer[34m.[0mms[34m,[0m [33m1200[0m)
+   [2m467[22m [2m┃[22m      } [31mfinally[0m {
+   [2m468[22m [2m┃[22m        [35mrelease[0m()
+   [2m469[22m [2m┃[22m      }
+
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+ ⁃ at async Runner$1.exec [33m(node_modules/@japa/core/build/index.js:427:4)[39m
+[3/12]─
+
+❯ E3b · el catálogo por carril (sqlite-file) / CA-8 · C2.1: [WRITE_VIEW] con la revalidación general (#checking) en vuelo y el pool general agotado: responde por la reserva en < 1 s
+
+  Comparing two different types of values. Expected undefined but received object.
+
+[31mℹ AssertionError: Symbol(authz.catalog.writeView) con #checking en vuelo: undefined STUB C4: sin implementar: expected Error: STUB C4: sin implementar to equal undefined[39m
+
+ ⁃ at Assert.isUndefined [33m(node_modules/@japa/assert/build/index.js:157:12)[39m
+ ⁃ at inFlightCell [33m(tests/write_authority_catalog.spec.ts:73:12)[39m
+
+   [2m68[22m [2m┃[22m      [31mconst[0m seen [34m=[0m [35mobserveStatements[0m()
+   [2m69[22m [2m┃[22m      [31mconst[0m answer [34m=[0m [31mawait[0m [35mwithin[0m(cache[entry](l)[34m,[0m [33m1000[0m)
+   [2m70[22m [2m┃[22m      seen[34m.[0m[35mstop[0m()
+   [2m71[22m [2m┃[22m      [31mconst[0m label [34m=[0m [32m`[0m[31m${[0m[33mString[0m(entry)[31m}[0m[32m con #[0m[31m${[0mstate[31m}[0m[32m en vuelo`[0m
+   [2m72[22m [2m┃[22m      assert[34m.[0m[35misFalse[0m(answer[34m.[0mhung[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: no respondió en 1 s (se sumó a la promesa del carril general)`[0m)
+ [41m❯ 73 ┃      assert.isUndefined(answer.error, `${label}: ${answer.error?.code} ${answer.error?.message}`)[49m
+   [2m74[22m [2m┃[22m      assert[34m.[0m[35misAtLeast[0m(answer[34m.[0mvalue[34m?.[0mversion [34m??[0m [34m-[0m[33m1[0m[34m,[0m [33m0[0m[34m,[0m label)
+   [2m75[22m [2m┃[22m      assert[34m.[0m[35misFalse[0m(general[34m.[0msettled[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: la promesa general ya no estaba pendiente (el montaje no la dejó en vuelo)`[0m)
+   [2m76[22m [2m┃[22m      [31mconst[0m own [34m=[0m seen[34m.[0mstatements[34m.[0m[35mfilter[0m((s) [31m=>[0m [34m![0m[35mreserve[0m(s))
+   [2m77[22m [2m┃[22m      assert[34m.[0m[35mdeepEqual[0m(own[34m,[0m [][34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: sentencias fuera de la reserva`[0m)
+   [2m78[22m [2m┃[22m      assert[34m.[0m[35misAtLeast[0m(seen[34m.[0mstatements[34m.[0m[35mfilter[0m(reserve)[34m.[0mlength[34m,[0m [33m1[0m[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: ni una sentencia por la reserva`[0m)
+
+ ⁃ at async Object.executor [33m(tests/write_authority_catalog.spec.ts:95:5)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[4/12]─
+
+❯ E3b · el catálogo por carril (sqlite-file) / CA-8 · C2.2: [WRITE_VIEW] con la carga general (#loading) en vuelo y el pool general agotado: responde por la reserva en < 1 s
+
+  Comparing two different types of values. Expected undefined but received object.
+
+[31mℹ AssertionError: Symbol(authz.catalog.writeView) con #loading en vuelo: undefined STUB C4: sin implementar: expected Error: STUB C4: sin implementar to equal undefined[39m
+
+ ⁃ at Assert.isUndefined [33m(node_modules/@japa/assert/build/index.js:157:12)[39m
+ ⁃ at inFlightCell [33m(tests/write_authority_catalog.spec.ts:73:12)[39m
+
+   [2m68[22m [2m┃[22m      [31mconst[0m seen [34m=[0m [35mobserveStatements[0m()
+   [2m69[22m [2m┃[22m      [31mconst[0m answer [34m=[0m [31mawait[0m [35mwithin[0m(cache[entry](l)[34m,[0m [33m1000[0m)
+   [2m70[22m [2m┃[22m      seen[34m.[0m[35mstop[0m()
+   [2m71[22m [2m┃[22m      [31mconst[0m label [34m=[0m [32m`[0m[31m${[0m[33mString[0m(entry)[31m}[0m[32m con #[0m[31m${[0mstate[31m}[0m[32m en vuelo`[0m
+   [2m72[22m [2m┃[22m      assert[34m.[0m[35misFalse[0m(answer[34m.[0mhung[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: no respondió en 1 s (se sumó a la promesa del carril general)`[0m)
+ [41m❯ 73 ┃      assert.isUndefined(answer.error, `${label}: ${answer.error?.code} ${answer.error?.message}`)[49m
+   [2m74[22m [2m┃[22m      assert[34m.[0m[35misAtLeast[0m(answer[34m.[0mvalue[34m?.[0mversion [34m??[0m [34m-[0m[33m1[0m[34m,[0m [33m0[0m[34m,[0m label)
+   [2m75[22m [2m┃[22m      assert[34m.[0m[35misFalse[0m(general[34m.[0msettled[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: la promesa general ya no estaba pendiente (el montaje no la dejó en vuelo)`[0m)
+   [2m76[22m [2m┃[22m      [31mconst[0m own [34m=[0m seen[34m.[0mstatements[34m.[0m[35mfilter[0m((s) [31m=>[0m [34m![0m[35mreserve[0m(s))
+   [2m77[22m [2m┃[22m      assert[34m.[0m[35mdeepEqual[0m(own[34m,[0m [][34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: sentencias fuera de la reserva`[0m)
+   [2m78[22m [2m┃[22m      assert[34m.[0m[35misAtLeast[0m(seen[34m.[0mstatements[34m.[0m[35mfilter[0m(reserve)[34m.[0mlength[34m,[0m [33m1[0m[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: ni una sentencia por la reserva`[0m)
+
+ ⁃ at async Object.executor [33m(tests/write_authority_catalog.spec.ts:99:5)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[5/12]─
+
+❯ E3b · el catálogo por carril (sqlite-file) / CA-8 · C2.4: [WRITE_FRESH_VIEW] con la carga general (#loading) en vuelo y el pool general agotado: no la espera y responde por la reserva en < 1 s
+
+  Comparing two different types of values. Expected undefined but received object.
+
+[31mℹ AssertionError: Symbol(authz.catalog.writeFreshView) con #loading en vuelo: undefined STUB C4: sin implementar: expected Error: STUB C4: sin implementar to equal undefined[39m
+
+ ⁃ at Assert.isUndefined [33m(node_modules/@japa/assert/build/index.js:157:12)[39m
+ ⁃ at inFlightCell [33m(tests/write_authority_catalog.spec.ts:73:12)[39m
+
+   [2m68[22m [2m┃[22m      [31mconst[0m seen [34m=[0m [35mobserveStatements[0m()
+   [2m69[22m [2m┃[22m      [31mconst[0m answer [34m=[0m [31mawait[0m [35mwithin[0m(cache[entry](l)[34m,[0m [33m1000[0m)
+   [2m70[22m [2m┃[22m      seen[34m.[0m[35mstop[0m()
+   [2m71[22m [2m┃[22m      [31mconst[0m label [34m=[0m [32m`[0m[31m${[0m[33mString[0m(entry)[31m}[0m[32m con #[0m[31m${[0mstate[31m}[0m[32m en vuelo`[0m
+   [2m72[22m [2m┃[22m      assert[34m.[0m[35misFalse[0m(answer[34m.[0mhung[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: no respondió en 1 s (se sumó a la promesa del carril general)`[0m)
+ [41m❯ 73 ┃      assert.isUndefined(answer.error, `${label}: ${answer.error?.code} ${answer.error?.message}`)[49m
+   [2m74[22m [2m┃[22m      assert[34m.[0m[35misAtLeast[0m(answer[34m.[0mvalue[34m?.[0mversion [34m??[0m [34m-[0m[33m1[0m[34m,[0m [33m0[0m[34m,[0m label)
+   [2m75[22m [2m┃[22m      assert[34m.[0m[35misFalse[0m(general[34m.[0msettled[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: la promesa general ya no estaba pendiente (el montaje no la dejó en vuelo)`[0m)
+   [2m76[22m [2m┃[22m      [31mconst[0m own [34m=[0m seen[34m.[0mstatements[34m.[0m[35mfilter[0m((s) [31m=>[0m [34m![0m[35mreserve[0m(s))
+   [2m77[22m [2m┃[22m      assert[34m.[0m[35mdeepEqual[0m(own[34m,[0m [][34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: sentencias fuera de la reserva`[0m)
+   [2m78[22m [2m┃[22m      assert[34m.[0m[35misAtLeast[0m(seen[34m.[0mstatements[34m.[0m[35mfilter[0m(reserve)[34m.[0mlength[34m,[0m [33m1[0m[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: ni una sentencia por la reserva`[0m)
+
+ ⁃ at async Object.executor [33m(tests/write_authority_catalog.spec.ts:103:5)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[6/12]─
+
+❯ E3b · el catálogo por carril (sqlite-file) / CA-8 · control: [WRITE_FRESH_VIEW] con la revalidación general (#checking) en vuelo: tampoco se suma
+
+  Comparing two different types of values. Expected undefined but received object.
+
+[31mℹ AssertionError: Symbol(authz.catalog.writeFreshView) con #checking en vuelo: undefined STUB C4: sin implementar: expected Error: STUB C4: sin implementar to equal undefined[39m
+
+ ⁃ at Assert.isUndefined [33m(node_modules/@japa/assert/build/index.js:157:12)[39m
+ ⁃ at inFlightCell [33m(tests/write_authority_catalog.spec.ts:73:12)[39m
+
+   [2m68[22m [2m┃[22m      [31mconst[0m seen [34m=[0m [35mobserveStatements[0m()
+   [2m69[22m [2m┃[22m      [31mconst[0m answer [34m=[0m [31mawait[0m [35mwithin[0m(cache[entry](l)[34m,[0m [33m1000[0m)
+   [2m70[22m [2m┃[22m      seen[34m.[0m[35mstop[0m()
+   [2m71[22m [2m┃[22m      [31mconst[0m label [34m=[0m [32m`[0m[31m${[0m[33mString[0m(entry)[31m}[0m[32m con #[0m[31m${[0mstate[31m}[0m[32m en vuelo`[0m
+   [2m72[22m [2m┃[22m      assert[34m.[0m[35misFalse[0m(answer[34m.[0mhung[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: no respondió en 1 s (se sumó a la promesa del carril general)`[0m)
+ [41m❯ 73 ┃      assert.isUndefined(answer.error, `${label}: ${answer.error?.code} ${answer.error?.message}`)[49m
+   [2m74[22m [2m┃[22m      assert[34m.[0m[35misAtLeast[0m(answer[34m.[0mvalue[34m?.[0mversion [34m??[0m [34m-[0m[33m1[0m[34m,[0m [33m0[0m[34m,[0m label)
+   [2m75[22m [2m┃[22m      assert[34m.[0m[35misFalse[0m(general[34m.[0msettled[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: la promesa general ya no estaba pendiente (el montaje no la dejó en vuelo)`[0m)
+   [2m76[22m [2m┃[22m      [31mconst[0m own [34m=[0m seen[34m.[0mstatements[34m.[0m[35mfilter[0m((s) [31m=>[0m [34m![0m[35mreserve[0m(s))
+   [2m77[22m [2m┃[22m      assert[34m.[0m[35mdeepEqual[0m(own[34m,[0m [][34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: sentencias fuera de la reserva`[0m)
+   [2m78[22m [2m┃[22m      assert[34m.[0m[35misAtLeast[0m(seen[34m.[0mstatements[34m.[0m[35mfilter[0m(reserve)[34m.[0mlength[34m,[0m [33m1[0m[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: ni una sentencia por la reserva`[0m)
+
+ ⁃ at async Object.executor [33m(tests/write_authority_catalog.spec.ts:107:5)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[7/12]─
+
+❯ E3b · el catálogo por carril (sqlite-file) / CA-9(a) · instalación monótona: una carga general lenta que leyó v1 no pisa la v2 que instaló el carril de escritura, no toca #checkedAt y su foto v1 solo la recibe quien la pidió
+
+[31mℹ Error: STUB C4: sin implementar[39m
+
+ ⁃ at CatalogCache.[authz.catalog.writeView] [33m(src/catalog/catalog_cache.ts:636:11)[39m
+
+   [2m631[22m [2m┃[22m      [31mreturn[0m [31mthis[0m[34m.[0m#[35mreload[0m(dbVersion)
+   [2m632[22m [2m┃[22m    }
+   [2m633[22m [2m┃[22m  
+   [2m634[22m [2m┃[22m    [31masync[0m [[33mWRITE_VIEW[0m](_lane[34m:[0m [33mWriteAuthorityPool[0m)[34m:[0m [33mPromise[0m[34m<[0m[33mCatalogView[0m[34m>[0m {
+   [2m635[22m [2m┃[22m      [31mvoid[0m writeLaneConnection
+ [41m❯ 636 ┃      throw new Error('STUB C4: sin implementar')[49m
+   [2m637[22m [2m┃[22m    }
+   [2m638[22m [2m┃[22m  
+   [2m639[22m [2m┃[22m    [31masync[0m [[33mWRITE_FRESH_VIEW[0m](_lane[34m:[0m [33mWriteAuthorityPool[0m)[34m:[0m [33mPromise[0m[34m<[0m[33mCatalogView[0m[34m>[0m {
+   [2m640[22m [2m┃[22m      [31mthrow[0m [31mnew[0m [33mError[0m([32m'STUB C4: sin implementar'[0m)
+   [2m641[22m [2m┃[22m    }
+
+ ⁃ at Object.executor [33m(tests/write_authority_catalog.spec.ts:127:43)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+ ⁃ at async Runner$1.exec [33m(node_modules/@japa/core/build/index.js:427:4)[39m
+[8/12]─
+
+❯ E3b · el catálogo por carril (sqlite-file) / CA-9(b) · K4 en el carril de escritura: [WRITE_FRESH_VIEW] contrasta la versión SIEMPRE (también dentro de { everyMs }) por la reserva: sin cambio, un SELECT y cero recargas; con cambio, un SELECT y la recarga
+
+[31mℹ Error: STUB C4: sin implementar[39m
+
+ ⁃ at CatalogCache.[authz.catalog.writeFreshView] [33m(src/catalog/catalog_cache.ts:640:11)[39m
+
+   [2m635[22m [2m┃[22m      [31mvoid[0m writeLaneConnection
+   [2m636[22m [2m┃[22m      [31mthrow[0m [31mnew[0m [33mError[0m([32m'STUB C4: sin implementar'[0m)
+   [2m637[22m [2m┃[22m    }
+   [2m638[22m [2m┃[22m  
+   [2m639[22m [2m┃[22m    [31masync[0m [[33mWRITE_FRESH_VIEW[0m](_lane[34m:[0m [33mWriteAuthorityPool[0m)[34m:[0m [33mPromise[0m[34m<[0m[33mCatalogView[0m[34m>[0m {
+ [41m❯ 640 ┃      throw new Error('STUB C4: sin implementar')[49m
+   [2m641[22m [2m┃[22m    }
+   [2m642[22m [2m┃[22m  
+   [2m643[22m [2m┃[22m    [90m/** Una carga compartida; `knownVersion` es la fila recién leída por una revalidación (se ahorra releerla). */[0m
+   [2m644[22m [2m┃[22m    #[35mreload[0m(knownVersion[34m?:[0m number)[34m:[0m [33mPromise[0m[34m<[0m[33mCatalogView[0m[34m>[0m {
+   [2m645[22m [2m┃[22m      [31mif[0m ([34m![0m[31mthis[0m[34m.[0m#loading) {
+
+ ⁃ at fn [33m(tests/write_authority_catalog.spec.ts:165:61)[39m
+ ⁃ at observe [33m(tests/write_authority_catalog.spec.ts:159:15)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_catalog.spec.ts:165:24)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+[9/12]─
+
+❯ E3b · el catálogo por carril (sqlite-file) / CA-9(b) · O-6 en el carril de escritura: [WRITE_FRESH_VIEW] no se suma a la revalidación ni a la carga EN VUELO de view(): lee su propia versión por la reserva (ventana, always y en frío)
+
+[31mℹ Error: STUB C4: sin implementar[39m
+
+ ⁃ at CatalogCache.[authz.catalog.writeFreshView] [33m(src/catalog/catalog_cache.ts:640:11)[39m
+
+   [2m635[22m [2m┃[22m      [31mvoid[0m writeLaneConnection
+   [2m636[22m [2m┃[22m      [31mthrow[0m [31mnew[0m [33mError[0m([32m'STUB C4: sin implementar'[0m)
+   [2m637[22m [2m┃[22m    }
+   [2m638[22m [2m┃[22m  
+   [2m639[22m [2m┃[22m    [31masync[0m [[33mWRITE_FRESH_VIEW[0m](_lane[34m:[0m [33mWriteAuthorityPool[0m)[34m:[0m [33mPromise[0m[34m<[0m[33mCatalogView[0m[34m>[0m {
+ [41m❯ 640 ┃      throw new Error('STUB C4: sin implementar')[49m
+   [2m641[22m [2m┃[22m    }
+   [2m642[22m [2m┃[22m  
+   [2m643[22m [2m┃[22m    [90m/** Una carga compartida; `knownVersion` es la fila recién leída por una revalidación (se ahorra releerla). */[0m
+   [2m644[22m [2m┃[22m    #[35mreload[0m(knownVersion[34m?:[0m number)[34m:[0m [33mPromise[0m[34m<[0m[33mCatalogView[0m[34m>[0m {
+   [2m645[22m [2m┃[22m      [31mif[0m ([34m![0m[31mthis[0m[34m.[0m#loading) {
+
+ ⁃ at fn [33m(tests/write_authority_catalog.spec.ts:195:98)[39m
+ ⁃ at observe [33m(tests/write_authority_catalog.spec.ts:185:15)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_catalog.spec.ts:195:28)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+[10/12]─
+
+❯ E3b · el catálogo por carril (sqlite-file) / el carril de escritura lee por la reserva derivada de la primaria actual (nunca por el knex de la primaria)
+
+[31mℹ Error: STUB C4: sin implementar[39m
+
+ ⁃ at CatalogCache.[authz.catalog.writeView] [33m(src/catalog/catalog_cache.ts:636:11)[39m
+
+   [2m631[22m [2m┃[22m      [31mreturn[0m [31mthis[0m[34m.[0m#[35mreload[0m(dbVersion)
+   [2m632[22m [2m┃[22m    }
+   [2m633[22m [2m┃[22m  
+   [2m634[22m [2m┃[22m    [31masync[0m [[33mWRITE_VIEW[0m](_lane[34m:[0m [33mWriteAuthorityPool[0m)[34m:[0m [33mPromise[0m[34m<[0m[33mCatalogView[0m[34m>[0m {
+   [2m635[22m [2m┃[22m      [31mvoid[0m writeLaneConnection
+ [41m❯ 636 ┃      throw new Error('STUB C4: sin implementar')[49m
+   [2m637[22m [2m┃[22m    }
+   [2m638[22m [2m┃[22m  
+   [2m639[22m [2m┃[22m    [31masync[0m [[33mWRITE_FRESH_VIEW[0m](_lane[34m:[0m [33mWriteAuthorityPool[0m)[34m:[0m [33mPromise[0m[34m<[0m[33mCatalogView[0m[34m>[0m {
+   [2m640[22m [2m┃[22m      [31mthrow[0m [31mnew[0m [33mError[0m([32m'STUB C4: sin implementar'[0m)
+   [2m641[22m [2m┃[22m    }
+
+ ⁃ at Object.executor [33m(tests/write_authority_catalog.spec.ts:218:28)[39m
+ ⁃ at #runTest [33m(node_modules/@japa/core/build/index.js:634:121)[39m
+ ⁃ at #wrapRegressionTest [33m(node_modules/@japa/core/build/index.js:670:118)[39m
+ ⁃ at #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:102)[39m
+ ⁃ at #wrapTestInRetries [33m(node_modules/@japa/core/build/index.js:686:66)[39m
+ ⁃ at TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:33)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+[11/12]─
+
+❯ E3b · C3 · la barrera del freeze y su lease por la reserva / CA-11 ([WRITE_VIEW], C4) · con el origen soltado, la carga del catálogo por el carril de escritura es 500 E_AUTHZ_CONFIG que nombra el origen y la opción, con CERO sentencias (nunca 503)
+
+  Comparing two different types of values. Expected string but received undefined.
+
+[31mℹ AssertionError: [WRITE_VIEW]: undefined STUB C4: sin implementar: expected undefined to equal 'E_AUTHZ_CONFIG'[39m
+
+ ⁃ at Assert.equal [33m(node_modules/@japa/assert/build/index.js:69:19)[39m
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:642:16)[39m
+
+   [2m637[22m [2m┃[22m        [31mfor[0m ([31mconst[0m [label[34m,[0m run] [31mof[0m [
+   [2m638[22m [2m┃[22m          [[32m'[WRITE_VIEW]'[0m[34m,[0m () [31m=>[0m cache[[33mWRITE_VIEW[0m](lane)][34m,[0m
+   [2m639[22m [2m┃[22m          [[32m'[WRITE_FRESH_VIEW]'[0m[34m,[0m () [31m=>[0m cache[[33mWRITE_FRESH_VIEW[0m](lane)][34m,[0m
+   [2m640[22m [2m┃[22m        ] [31mas[0m [31mconst[0m) {
+   [2m641[22m [2m┃[22m          [31mconst[0m error [34m=[0m [31mawait[0m [35mcaught[0m(run)
+ [41m❯ 642 ┃          assert.equal(error?.code, 'E_AUTHZ_CONFIG', `${label}: ${error?.code} ${error?.message}`)[49m
+   [2m643[22m [2m┃[22m          assert[34m.[0m[35mequal[0m(error[34m?.[0mstatus[34m,[0m [33m500[0m[34m,[0m label)
+   [2m644[22m [2m┃[22m          assert[34m.[0m[35minclude[0m(error[34m.[0mmessage[34m,[0m [32m`'[0m[31m${[0morigin[31m}[0m[32m'`[0m[34m,[0m label)
+   [2m645[22m [2m┃[22m          assert[34m.[0m[35minclude[0m(error[34m.[0mmessage[34m,[0m [32m'writeAuthorityPool'[0m[34m,[0m label)
+   [2m646[22m [2m┃[22m        }
+   [2m647[22m [2m┃[22m        seen[34m.[0m[35mstop[0m()
+
+ ⁃ at async withOwnPrimary [33m(tests/helpers/write_authority.ts:118:12)[39m
+ ⁃ at async withFilePrimary [33m(tests/helpers/write_authority.ts:144:12)[39m
+ ⁃ at async Object.executor [33m(tests/write_authority_pool.spec.ts:632:5)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+[12/12]─
+
+ FAILED 
+
+Tests  32 passed, 12 failed, 10 skipped, 1 regression (55)
+ Time  32s
