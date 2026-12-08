@@ -47,3 +47,16 @@ guardan todas y se publican todas, salgan como salgan.
 - Si tampoco pasa 4: **reserva 8** como cifra documentada, y lo digo en la entrega como punto abierto.
 
 No toca ningún assert ni ninguna otra decisión abierta.
+
+## Resolución — 2026-12-08 23:41 UTC · «APLICADO SIN FIRMA»
+
+Venció el plazo sin respuesta de José. Aplico la recomendación escrita arriba.
+
+- Datos [E]: `impl/caudal/resumen.md` (seis pasadas por motor, todas publicadas). Con la mediana de los 6 p95 a N = 20,
+  r = 2 y r = 4 pasan en las cuatro celdas; 0 respuestas 5xx; control de `authorize` dentro del 5 %.
+- **Tamaño que se documenta en 2.5.3: reserva 2** (la cifra firmada en D-4).
+- Lo que José debe saber para revisarlo: en MySQL · grant la reserva 2 pasa por 0,01 ms (31,99 frente a 32,00), dentro
+  del ruido; el p95 de una misma celda varía hasta 2,6 veces entre pasadas. La medida no distingue 2, 4 y 8 entre sí en
+  esta máquina: dice que ninguna da 5xx ni se acerca al tope de 1000 ms, no que 2 sea mejor que 4.
+- La regla de medianas la fijó el coordinador después de ver la primera medida (antes de lanzar las otras cinco). Por
+  eso va sin firma.
