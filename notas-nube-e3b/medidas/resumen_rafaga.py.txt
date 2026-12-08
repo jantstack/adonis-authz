@@ -1,0 +1,7 @@
+import json,sys
+for f in sys.argv[1:]:
+    for l in open(f):
+        if l.startswith('E3B|') and '|burst|' in l:
+            e=l.split('|')[1]
+            d=json.loads(l.split('|',3)[3])
+            print(e,d['op'],'P=%d N=%d'%(d['pool'],d['n']),d['tree'],d['cat'],'ft=',d['freezeTimeoutMs'],'acq=',d['acquireMs'],'hung=',d['hungAtObserveMs'],'ok=%d fail=%d'%(d['ok'],d['failed']),'drain=',d['drainMs'],' | '.join(x[:150] for x in d['detail']))

@@ -1,0 +1,9 @@
+import json,sys
+for f in sys.argv[1:]:
+    for l in open(f):
+        if l.startswith('E3B|') and '|robo|' in l:
+            e=l.split('|')[1]
+            d=json.loads(l.split('|',3)[3])
+            err=d['error']
+            print(e,d['op'],d['tree'],d['cat'],'acq=',d['acquireMs'],'robo@',d['stolenAtMs'],'ok=',d['ok'],'ms=',d['ms'],(err['name'],err['code'],err['status'],err['message'][:110],err.get('cause')) if err else '')
+            for s in d['statements']: print('     ',s[:110])
