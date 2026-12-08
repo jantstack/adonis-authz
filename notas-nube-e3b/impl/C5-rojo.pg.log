@@ -1,0 +1,275 @@
+[suite] motor SQL: pg (authz_test_bff4aa7a)
+✔✖●✔●✔●✔✔✔✔✔✔✔✔authz: writeAuthorityPool con dos tamaños de reserva para la misma conexión 'primary' (2:800 y 2:4000; max:acquireTimeoutMs): son 2 conexiones más. Usa la misma opción en todos los managers para compartir una sola reserva.
+✔authz: seguridad opt-in sin activar — requireWithin, requireActor: las escrituras sin 'within' van al scope que les digan, sea de quien sea; las escrituras se auditan sin autor. Actívalo en config/authorization.ts o silencia este aviso con warnOnOptInSecurity: false.
+✖✖✔✔✔✔✔✔✔✔✖✖✖authz: seguridad opt-in sin activar — requireWithin, requireActor: las escrituras sin 'within' van al scope que les digan, sea de quien sea; las escrituras se auditan sin autor. Actívalo en config/authorization.ts o silencia este aviso con warnOnOptInSecurity: false.
+✖✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✖✖✔[suite] base destruida: authz_test_bff4aa7a
+
+ ERRORS 
+
+❯ E3b · ráfagas con writeAuthorityPool (pg) / CA-1(b) · grant {transaction}: N = pool.max ∈ {2, 4, 5} a la vez, catálogo 'always' (barrera y versión fuera de la trx), árbol por la trx: entran las N
+
+- Expected  - 1
++ Received  + 1
+
+- true
++ false
+
+[31mℹ AssertionError: grant · N = pool.max = 2 · árbol als · catálogo always: las 2 tienen que entrar: ["E_AUTHZ_BACKEND_TIMEOUT/@3009","E_AUTHZ_BACKEND_TIMEOUT/@3009"]: expected false to be true[39m
+
+ ⁃ at Assert.isTrue [33m(node_modules/@japa/assert/build/index.js:117:19)[39m
+ ⁃ at assertBurstEnters [33m(tests/write_authority_burst.spec.ts:147:10)[39m
+
+   [2m142[22m [2m┃[22m    [35msetPrimaryPool[0m(n[34m,[0m catalog [34m===[0m [32m'always'[0m [34m?[0m [33m3000[0m [34m:[0m [33mundefined[0m)
+   [2m143[22m [2m┃[22m    [31mconst[0m r [34m=[0m [31mawait[0m [35mrig[0m(op[34m,[0m tree[34m,[0m { catalog })
+   [2m144[22m [2m┃[22m    [31mawait[0m r[34m.[0m[35mwarm[0m()
+   [2m145[22m [2m┃[22m    [31mawait[0m [35mdrained[0m()
+   [2m146[22m [2m┃[22m    [31mconst[0m outcomes [34m=[0m [31mawait[0m [35mburstAll[0m(n[34m,[0m (trx) [31m=>[0m r[34m.[0m[35mrun[0m(trx))
+ [41m❯ 147 ┃    assert.isTrue([49m
+   [2m148[22m [2m┃[22m      outcomes[34m.[0m[35mevery[0m((o) [31m=>[0m o[34m.[0mok)[34m,[0m
+   [2m149[22m [2m┃[22m      [32m`[0m[31m${[0mop[31m}[0m[32m · N = pool.max = [0m[31m${[0mn[31m}[0m[32m · árbol [0m[31m${[0mtree[31m}[0m[32m[0m[31m${[0mcatalog ? [32m`[0m · catálogo ${catalog}[32m` : ''}: las [0m[31m${[0mn[31m}[0m[32m tienen que entrar: [0m[31m${[0m[35msummary[0m(outcomes)[31m}[0m[32m`[0m
+   [2m150[22m [2m┃[22m    )
+   [2m151[22m [2m┃[22m    assert[34m.[0m[35misBelow[0m([31mawait[0m [35mforeignReadMs[0m()[34m,[0m [33m1000[0m[34m,[0m [32m'tras confirmar las N, una lectura ajena responde en menos de 1 s'[0m)
+   [2m152[22m [2m┃[22m  }
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async Object.executor [33m(tests/write_authority_burst.spec.ts:180:32)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+[1/9]─
+
+❯ E3b · ráfagas con writeAuthorityPool (pg) / CA-22 (aviso, C5) · manager de roles con el driver openfga (no declara la capacidad) y la opción encendida: UN aviso por manager raíz que nombra el driver y la opción
+
+[31mℹ ScopeDriftUnguardedError: El driver 'openfga' declara el árbol como hechos propios (hierarchy: 'facts') y config/authorization.ts no trae 'scopes.outbox': el manager escribiría el árbol en el backend DENTRO de tu transacción, y un rollback posterior no lo deshace (el backend queda adelantado a tu base y esa escalada no se ve desde ella). Declarar la outbox solo en el driver NO basta: quien encola es el manager. Pon la MISMA instancia en scopes.outbox, o firma el riesgo con scopes.acceptScopeDriftRisk: true.[39m
+
+ ⁃ at AuthorizationManager.#assertScopeDriftGuarded [33m(src/manager.ts:643:11)[39m
+
+   [2m638[22m [2m┃[22m     [34m*/[0m
+   [2m639[22m [2m┃[22m    #[35massertScopeDriftGuarded[0m(driver[34m:[0m [33mAuthorizationDriver[0m)[34m: void[0m {
+   [2m640[22m [2m┃[22m      [31mif[0m ([34m![0mdriver[34m.[0mcapabilities[34m?.[0mhierarchyFacts) [31mreturn[0m
+   [2m641[22m [2m┃[22m      [31mif[0m ([31mthis[0m[34m.[0m#config[34m.[0mscopes[34m?.[0moutbox) [31mreturn[0m
+   [2m642[22m [2m┃[22m      [31mif[0m ([31mthis[0m[34m.[0m#config[34m.[0mscopes[34m?.[0macceptScopeDriftRisk [34m===[0m [36mtrue[0m) [31mreturn[0m
+ [41m❯ 643 ┃      throw new ScopeDriftUnguardedError([49m
+   [2m644[22m [2m┃[22m        [32m`El driver '[0m[31m${[0m[31mthis[0m[34m.[0m#config[34m.[0m[31mdefault[0m[31m}[0m[32m' declara el árbol como hechos propios (hierarchy: 'facts') y `[0m [34m+[0m
+   [2m645[22m [2m┃[22m          [32m"config/authorization.ts no trae 'scopes.outbox': el manager escribiría el árbol en el backend DENTRO de tu "[0m [34m+[0m
+   [2m646[22m [2m┃[22m          [32m'transacción, y un rollback posterior no lo deshace (el backend queda adelantado a tu base y esa escalada no '[0m [34m+[0m
+   [2m647[22m [2m┃[22m          [32m"se ve desde ella). Declarar la outbox solo en el driver NO basta: quien encola es el manager. Pon la MISMA "[0m [34m+[0m
+   [2m648[22m [2m┃[22m          [32m"instancia en scopes.outbox, o firma el riesgo con scopes.acceptScopeDriftRisk: true."[0m
+
+ ⁃ at AuthorizationManager.driver [33m(src/manager.ts:531:34)[39m
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async <anonymous> [33m(tests/write_authority_burst.spec.ts:558:7)[39m
+ ⁃ at async capturingWarnings [33m(tests/helpers/write_authority.ts:176:21)[39m
+ ⁃ at async Object.executor [33m(tests/write_authority_burst.spec.ts:557:26)[39m
+[2/9]─
+
+❯ E3b · ráfagas con writeAuthorityPool (pg) / CA-14 · roles (grant, revoke, deny, removeDeny) con { transaction }, reserva max: 1, pool general agotado, catálogo 'always' en frío, hook onWrite y requireWithin: cada una se cumple en < 2 s
+
+- Expected  - 1
++ Received  + 6
+
+- Array []
++ Array [
++   "grant: E_AUTHZ_BACKEND_TIMEOUT  @3007 ms",
++   "revoke: E_AUTHZ_BACKEND_TIMEOUT  @3006 ms",
++   "deny: E_AUTHZ_BACKEND_TIMEOUT  @3004 ms",
++   "removeDeny: E_AUTHZ_BACKEND_TIMEOUT  @3005 ms",
++ ]
+
+[31mℹ AssertionError: cada operación con { transaction } se cumple en menos de 2 s con la reserva max: 1 y el pool general agotado: expected [ …(4) ] to deeply equal [][39m
+
+ ⁃ at Assert.deepEqual [33m(node_modules/@japa/assert/build/index.js:85:19)[39m
+ ⁃ at battery [33m(tests/write_authority_burst.spec.ts:645:12)[39m
+
+   [2m640[22m [2m┃[22m        } [31mfinally[0m {
+   [2m641[22m [2m┃[22m          [31mawait[0m [33mPromise[0m[34m.[0m[35mall[0m(trxs[34m.[0m[35mmap[0m((t) [31m=>[0m t[34m.[0m[35mrollback[0m()[34m.[0m[31mcatch[0m(() [31m=>[0m [33mundefined[0m)))
+   [2m642[22m [2m┃[22m          [31mawait[0m [35mdrained[0m()
+   [2m643[22m [2m┃[22m        }
+   [2m644[22m [2m┃[22m      }
+ [41m❯ 645 ┃      assert.deepEqual(failures, [], 'cada operación con { transaction } se cumple en menos de 2 s con la reserva max: 1 y el pool general agotado')[49m
+   [2m646[22m [2m┃[22m    }
+   [2m647[22m [2m┃[22m  
+   [2m648[22m [2m┃[22m    [35mtest[0m([32m"CA-14 · roles (grant, revoke, deny, removeDeny) con { transaction }, reserva max: 1, pool general agotado, catálogo 'always' en frío, hook onWrite y requireWithin: cada una se cumple en < 2 s"[0m[34m,[0m [31masync[0m ({ assert }) [31m=>[0m {
+   [2m649[22m [2m┃[22m      [31mawait[0m [35mbattery[0m(assert[34m,[0m [32m'roles'[0m)
+   [2m650[22m [2m┃[22m    })
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async Object.executor [33m(tests/write_authority_burst.spec.ts:649:5)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+[3/9]─
+
+❯ E3b · el catálogo por carril (pg) / CA-8 (driver) · C2.1/C2.2: grant { transaction } por la vista withWriteAuthorityPool con #checking o #loading del carril general en vuelo y el pool general agotado: entra en < 1 s
+
+[31mℹ TypeError: base.withWriteAuthorityPool is not a function[39m
+
+ ⁃ at driverCell [33m(tests/write_authority_catalog.spec.ts:104:23)[39m
+
+   [2m 99[22m [2m┃[22m    [31mconst[0m cache [34m=[0m [31mnew[0m [33mCatalogCache[0m({ timeoutMs[34m:[0m [33m3000[0m })
+   [2m100[22m [2m┃[22m    [31mconst[0m tree [34m=[0m [35mmemoryScopeTree[0m()
+   [2m101[22m [2m┃[22m    [31mconst[0m org[34m:[0m [33mScopeRef[0m [34m=[0m { [31mtype[0m[34m:[0m [32m'organization'[0m[34m,[0m uuid[34m:[0m [35muuidv7[0m() }
+   [2m102[22m [2m┃[22m    [31mawait[0m tree[34m.[0m[35mattach[0m(org[34m,[0m [33mAPP_SCOPE[0m)
+   [2m103[22m [2m┃[22m    [31mconst[0m base [34m=[0m [31mnew[0m [33mDatabaseAuthorizationDriver[0m({ resolveChain[34m:[0m [35mresolveChainFrom[0m(tree)[34m,[0m catalog[34m:[0m cache })
+ [41m❯ 104 ┃    const writer = base.withWriteAuthorityPool(lane())[49m
+   [2m105[22m [2m┃[22m    [31mconst[0m holder [34m=[0m { [31mtype[0m[34m:[0m [32m'users'[0m[34m,[0m uuid[34m:[0m [35muuidv7[0m() }
+   [2m106[22m [2m┃[22m    [31mif[0m (op [34m===[0m [32m'revoke'[0m) [31mawait[0m base[34m.[0m[35mgrant[0m(holder[34m,[0m [32m'org-editor'[0m[34m,[0m org)
+   [2m107[22m [2m┃[22m    [31mawait[0m cache[34m.[0m[35mview[0m()
+   [2m108[22m [2m┃[22m    [31mif[0m (state [34m===[0m [32m'loading'[0m) cache[34m.[0m[35minvalidate[0m()
+   [2m109[22m [2m┃[22m    [31mconst[0m trx[34m: any[0m [34m=[0m [31mawait[0m db[34m.[0m[35mtransaction[0m()
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async Object.executor [33m(tests/write_authority_catalog.spec.ts:263:5)[39m
+[4/9]─
+
+❯ E3b · el catálogo por carril (pg) / CA-8 (driver) · C2.3: deny { transaction } (findPermission) por la vista con #checking o #loading en vuelo: entra en < 1 s
+
+[31mℹ TypeError: base.withWriteAuthorityPool is not a function[39m
+
+ ⁃ at driverCell [33m(tests/write_authority_catalog.spec.ts:104:23)[39m
+
+   [2m 99[22m [2m┃[22m    [31mconst[0m cache [34m=[0m [31mnew[0m [33mCatalogCache[0m({ timeoutMs[34m:[0m [33m3000[0m })
+   [2m100[22m [2m┃[22m    [31mconst[0m tree [34m=[0m [35mmemoryScopeTree[0m()
+   [2m101[22m [2m┃[22m    [31mconst[0m org[34m:[0m [33mScopeRef[0m [34m=[0m { [31mtype[0m[34m:[0m [32m'organization'[0m[34m,[0m uuid[34m:[0m [35muuidv7[0m() }
+   [2m102[22m [2m┃[22m    [31mawait[0m tree[34m.[0m[35mattach[0m(org[34m,[0m [33mAPP_SCOPE[0m)
+   [2m103[22m [2m┃[22m    [31mconst[0m base [34m=[0m [31mnew[0m [33mDatabaseAuthorizationDriver[0m({ resolveChain[34m:[0m [35mresolveChainFrom[0m(tree)[34m,[0m catalog[34m:[0m cache })
+ [41m❯ 104 ┃    const writer = base.withWriteAuthorityPool(lane())[49m
+   [2m105[22m [2m┃[22m    [31mconst[0m holder [34m=[0m { [31mtype[0m[34m:[0m [32m'users'[0m[34m,[0m uuid[34m:[0m [35muuidv7[0m() }
+   [2m106[22m [2m┃[22m    [31mif[0m (op [34m===[0m [32m'revoke'[0m) [31mawait[0m base[34m.[0m[35mgrant[0m(holder[34m,[0m [32m'org-editor'[0m[34m,[0m org)
+   [2m107[22m [2m┃[22m    [31mawait[0m cache[34m.[0m[35mview[0m()
+   [2m108[22m [2m┃[22m    [31mif[0m (state [34m===[0m [32m'loading'[0m) cache[34m.[0m[35minvalidate[0m()
+   [2m109[22m [2m┃[22m    [31mconst[0m trx[34m: any[0m [34m=[0m [31mawait[0m db[34m.[0m[35mtransaction[0m()
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async Object.executor [33m(tests/write_authority_catalog.spec.ts:268:5)[39m
+[5/9]─
+
+❯ E3b · el catálogo por carril (pg) / CA-8 (driver) · C2.4: revoke { transaction } (el catálogo en fresco) por la vista con #loading en vuelo: entra en < 1 s
+
+[31mℹ TypeError: base.withWriteAuthorityPool is not a function[39m
+
+ ⁃ at driverCell [33m(tests/write_authority_catalog.spec.ts:104:23)[39m
+
+   [2m 99[22m [2m┃[22m    [31mconst[0m cache [34m=[0m [31mnew[0m [33mCatalogCache[0m({ timeoutMs[34m:[0m [33m3000[0m })
+   [2m100[22m [2m┃[22m    [31mconst[0m tree [34m=[0m [35mmemoryScopeTree[0m()
+   [2m101[22m [2m┃[22m    [31mconst[0m org[34m:[0m [33mScopeRef[0m [34m=[0m { [31mtype[0m[34m:[0m [32m'organization'[0m[34m,[0m uuid[34m:[0m [35muuidv7[0m() }
+   [2m102[22m [2m┃[22m    [31mawait[0m tree[34m.[0m[35mattach[0m(org[34m,[0m [33mAPP_SCOPE[0m)
+   [2m103[22m [2m┃[22m    [31mconst[0m base [34m=[0m [31mnew[0m [33mDatabaseAuthorizationDriver[0m({ resolveChain[34m:[0m [35mresolveChainFrom[0m(tree)[34m,[0m catalog[34m:[0m cache })
+ [41m❯ 104 ┃    const writer = base.withWriteAuthorityPool(lane())[49m
+   [2m105[22m [2m┃[22m    [31mconst[0m holder [34m=[0m { [31mtype[0m[34m:[0m [32m'users'[0m[34m,[0m uuid[34m:[0m [35muuidv7[0m() }
+   [2m106[22m [2m┃[22m    [31mif[0m (op [34m===[0m [32m'revoke'[0m) [31mawait[0m base[34m.[0m[35mgrant[0m(holder[34m,[0m [32m'org-editor'[0m[34m,[0m org)
+   [2m107[22m [2m┃[22m    [31mawait[0m cache[34m.[0m[35mview[0m()
+   [2m108[22m [2m┃[22m    [31mif[0m (state [34m===[0m [32m'loading'[0m) cache[34m.[0m[35minvalidate[0m()
+   [2m109[22m [2m┃[22m    [31mconst[0m trx[34m: any[0m [34m=[0m [31mawait[0m db[34m.[0m[35mtransaction[0m()
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async Object.executor [33m(tests/write_authority_catalog.spec.ts:273:5)[39m
+[6/9]─
+
+❯ E3b · el catálogo por carril (pg) / CA-21(b) · cara false: un driver database que declara writeAuthorityPool: false y la opción encendida ⇒ UN aviso por manager raíz (nombra el driver y la opción; warnOnOptInSecurity: false lo calla), el catálogo de un grant por la primaria y la barrera por la reserva
+
+- Expected  - 1
++ Received  + 1
+
+- 1
++ 0
+
+[31mℹ AssertionError: un aviso por manager raíz: []: expected [] to have a length of 1 but got +0[39m
+
+ ⁃ at Assert.lengthOf [33m(node_modules/@japa/assert/build/index.js:281:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_catalog.spec.ts:304:12)[39m
+
+   [2m299[22m [2m┃[22m        [31mawait[0m manager[34m.[0m[35mgrant[0m({ [31mtype[0m[34m:[0m [32m'users'[0m[34m,[0m uuid[34m:[0m [35muuidv7[0m() }[34m,[0m [32m'org-editor'[0m[34m,[0m org)
+   [2m300[22m [2m┃[22m        [31mawait[0m manager[34m.[0m[35mforRequest[0m()[34m.[0m[35mauthorize[0m({ [31mtype[0m[34m:[0m [32m'users'[0m[34m,[0m uuid[34m:[0m [35muuidv7[0m() }[34m,[0m [32m'docs:read'[0m[34m,[0m org)
+   [2m301[22m [2m┃[22m      })
+   [2m302[22m [2m┃[22m      seen[34m.[0m[35mstop[0m()
+   [2m303[22m [2m┃[22m      [31mconst[0m lane [34m=[0m warnings[34m.[0m[35mfilter[0m((w) [31m=>[0m w[34m.[0m[35mincludes[0m([32m'writeAuthorityPool'[0m))
+ [41m❯ 304 ┃      assert.lengthOf(lane, 1, `un aviso por manager raíz: ${JSON.stringify(warnings)}`)[49m
+   [2m305[22m [2m┃[22m      assert[34m.[0m[35minclude[0m(lane[[33m0[0m][34m,[0m [32m"'database'"[0m)
+   [2m306[22m [2m┃[22m      [31mconst[0m catalog [34m=[0m seen[34m.[0mstatements[34m.[0m[35mfilter[0m((s) [31m=>[0m [34m/from[0m[31m\s[0m[34m[0m[31m+[0m[34m[0m[33m[`"][0m[34m?authz_(permissions[0m[31m|[0m[34mroles[0m[31m|[0m[34mrole_permissions)[0m[33m[`"][0m[34m?/[0m[31mi[0m[34m[0m[34m.[0m[35mtest[0m(s[34m.[0msql))
+   [2m307[22m [2m┃[22m      assert[34m.[0m[35misAtLeast[0m(catalog[34m.[0mlength[34m,[0m [33m3[0m[34m,[0m [32m'hubo carga del catálogo'[0m)
+   [2m308[22m [2m┃[22m      assert[34m.[0m[35misFalse[0m(catalog[34m.[0m[35msome[0m(reserve)[34m,[0m [32m`el catálogo de la escritura salió por la reserva: [0m[31m${[0m[33mJSON[0m[34m.[0m[35mstringify[0m(catalog[34m.[0m[35mfilter[0m(reserve))[31m}[0m[32m`[0m)
+   [2m309[22m [2m┃[22m      [31mconst[0m barrier [34m=[0m seen[34m.[0mstatements[34m.[0m[35mfilter[0m((s) [31m=>[0m [34m/freeze_reason/[0m[34m.[0m[35mtest[0m(s[34m.[0msql))
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[7/9]─
+
+❯ E3b · C3 · la barrera del freeze y su lease por la reserva / CA-18 (catálogo, C5) · un acquireTimeoutMs EXPLÍCITO mayor o igual que el timeoutMs del driver es 500 E_AUTHZ_CONFIG al resolver el driver; el de por defecto se recorta sin error a floor(0,8 × min) en el carril de ese memo
+
+  Comparing two different types of values. Expected string but received undefined.
+
+[31mℹ AssertionError: undefined undefined: expected undefined to equal 'E_AUTHZ_CONFIG'[39m
+
+ ⁃ at Assert.equal [33m(node_modules/@japa/assert/build/index.js:69:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:783:12)[39m
+
+   [2m778[22m [2m┃[22m        holderTypes[34m:[0m { users[34m:[0m [32m'user'[0m }[34m,[0m
+   [2m779[22m [2m┃[22m        warnOnOptInSecurity[34m:[0m [36mfalse[0m[34m,[0m
+   [2m780[22m [2m┃[22m        writeAuthorityPool[34m:[0m { max[34m:[0m [33m2[0m[34m,[0m acquireTimeoutMs[34m:[0m [33m1000[0m }[34m,[0m
+   [2m781[22m [2m┃[22m      } [31mas[0m any)
+   [2m782[22m [2m┃[22m      [31mconst[0m error [34m=[0m [31mawait[0m [35mcaught[0m(() [31m=>[0m explicit[34m.[0m[35mdriver[0m())
+ [41m❯ 783 ┃      assert.equal(error?.code, 'E_AUTHZ_CONFIG', `${error?.code} ${error?.message}`)[49m
+   [2m784[22m [2m┃[22m      assert[34m.[0m[35minclude[0m([33mString[0m(error[34m?.[0mmessage)[34m,[0m [32m'writeAuthorityPool'[0m)
+   [2m785[22m [2m┃[22m      assert[34m.[0m[35minclude[0m([33mString[0m(error[34m?.[0mmessage)[34m,[0m [32m'timeoutMs'[0m)
+   [2m786[22m [2m┃[22m      [31mconst[0m below [34m=[0m [31mnew[0m [33mAuthorizationManager[0m({
+   [2m787[22m [2m┃[22m        default[34m:[0m [32m'database'[0m[34m,[0m
+   [2m788[22m [2m┃[22m        drivers[34m:[0m { database[34m:[0m () [31m=>[0m [31mnew[0m [33mDatabaseAuthorizationDriver[0m({ timeoutMs[34m:[0m [33m1000[0m }) }[34m,[0m
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[8/9]─
+
+❯ E3b · C3 · la barrera del freeze y su lease por la reserva / CA-23(b) · beginGlobalTransaction: un catálogo sembrado SOLO dentro de la trx global da, en una escritura con la opción, el 503 catalog.version con la letra «no tiene una versión legible del catálogo» (la reserva no ve lo no confirmado)
+
+  Comparing two different types of values. Expected string but received undefined.
+
+[31mℹ AssertionError: undefined undefined: expected undefined to equal 'E_AUTHZ_BACKEND_UNAVAILABLE'[39m
+
+ ⁃ at Assert.equal [33m(node_modules/@japa/assert/build/index.js:69:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:826:12)[39m
+
+   [2m821[22m [2m┃[22m        [31mawait[0m [35msyncAuthzCatalog[0m([33mE3B_CATALOG[0m [31mas[0m any)
+   [2m822[22m [2m┃[22m        error [34m=[0m [31mawait[0m [35mcaught[0m(() [31m=>[0m roles[34m.[0m[35mgrant[0m())
+   [2m823[22m [2m┃[22m      } [31mfinally[0m {
+   [2m824[22m [2m┃[22m        [31mawait[0m (db [31mas[0m any)[34m.[0m[35mrollbackGlobalTransaction[0m()
+   [2m825[22m [2m┃[22m      }
+ [41m❯ 826 ┃      assert.equal(error?.code, 'E_AUTHZ_BACKEND_UNAVAILABLE', `${error?.code} ${error?.message}`)[49m
+   [2m827[22m [2m┃[22m      assert[34m.[0m[35minclude[0m([33mString[0m(error[34m?.[0mmessage)[34m,[0m [32m'no tiene una versión legible del catálogo'[0m)
+   [2m828[22m [2m┃[22m    })[34m.[0m[35mskip[0m([34m![0m[33mSERVER[0m[34m,[0m [32m'PG y MySQL (sqlite-file: la trx global retiene el fichero; se salta con este motivo)'[0m)
+   [2m829[22m [2m┃[22m  
+   [2m830[22m [2m┃[22m    [35mtest[0m([32m'CA-23(a) · beginGlobalTransaction: con la opción encendida, un freeze tomado dentro de la trx global de Lucid se CONFIRMA (tras el rollback global la fila sigue congelada vista desde otra conexión)'[0m[34m,[0m [31masync[0m ({ assert }) [31m=>[0m {
+   [2m831[22m [2m┃[22m      [31mconst[0m roles [34m=[0m [31mawait[0m [35mrolesOn[0m()
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[9/9]─
+
+ FAILED 
+
+Tests  50 passed, 9 failed, 3 skipped (62)
+ Time  29s

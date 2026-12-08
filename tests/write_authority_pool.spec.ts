@@ -15,9 +15,11 @@ import { Container } from '@adonisjs/fold'
 import AuthzProvider from '../providers/authz_provider.js'
 import { deriveWriteAuthorityConfig, writeAuthorityPoolFrom, writeLaneConnection } from '../src/shared/write_authority_pool.js'
 import { CatalogCache, WRITE_FRESH_VIEW, WRITE_VIEW } from '../src/catalog/catalog_cache.js'
+import { syncAuthzCatalog } from '../src/catalog/catalog.js'
 import {
   capturingWarnings,
   closeReserves,
+  E3B_CATALOG,
   ENGINE,
   frozenScratch,
   knexOf,
@@ -768,6 +770,62 @@ test.group('E3b · C3 · la barrera del freeze y su lease por la reserva', (grou
   })
     .skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
     .timeout(40_000)
+
+  test('CA-18 (catálogo, C5) · un acquireTimeoutMs EXPLÍCITO mayor o igual que el timeoutMs del driver es 500 E_AUTHZ_CONFIG al resolver el driver; el de por defecto se recorta sin error a floor(0,8 × min) en el carril de ese memo', async ({ assert }) => {
+    const explicit = new AuthorizationManager({
+      default: 'database',
+      drivers: { database: () => new DatabaseAuthorizationDriver({ timeoutMs: 1000 }) },
+      holderTypes: { users: 'user' },
+      warnOnOptInSecurity: false,
+      writeAuthorityPool: { max: 2, acquireTimeoutMs: 1000 },
+    } as any)
+    const error = await caught(() => explicit.driver())
+    assert.equal(error?.code, 'E_AUTHZ_CONFIG', `${error?.code} ${error?.message}`)
+    assert.include(String(error?.message), 'writeAuthorityPool')
+    assert.include(String(error?.message), 'timeoutMs')
+    const below = new AuthorizationManager({
+      default: 'database',
+      drivers: { database: () => new DatabaseAuthorizationDriver({ timeoutMs: 1000 }) },
+      holderTypes: { users: 'user' },
+      warnOnOptInSecurity: false,
+      writeAuthorityPool: { max: 2, acquireTimeoutMs: 999 },
+    } as any)
+    await below.driver()
+    const defaulted = new AuthorizationManager({
+      default: 'database',
+      drivers: { database: () => new DatabaseAuthorizationDriver({ timeoutMs: 1000 }) },
+      holderTypes: { users: 'user' },
+      warnOnOptInSecurity: false,
+      writeAuthorityPool: { max: 2 },
+    } as any)
+    await defaulted.driver()
+    if (ENGINE === 'sqlite') return
+    // El recorte: el carril de un memo con timeoutMs 1000 usa una reserva con acquireTimeoutMillis 800, sin error.
+    const cache = new CatalogCache({ timeoutMs: 1000 })
+    const seen = observeStatements()
+    await cache[WRITE_VIEW](writeAuthorityPoolFrom({ max: 2 }, undefined)!)
+    seen.stop()
+    const used = [...new Set(seen.statements.map((s) => s.connection))]
+    assert.lengthOf(used, 1)
+    assert.equal((db as any).manager.get(used[0]).config.pool.acquireTimeoutMillis, 800, 'floor(0,8 × min(4000, 1000))')
+    const loud = await caught(() => cache[WRITE_VIEW](writeAuthorityPoolFrom({ max: 2, acquireTimeoutMs: 1000 }, undefined)!))
+    assert.equal(loud?.code, 'E_AUTHZ_CONFIG', 'el explícito, en el primer uso del memo: 500')
+  })
+
+  test('CA-23(b) · beginGlobalTransaction: un catálogo sembrado SOLO dentro de la trx global da, en una escritura con la opción, el 503 catalog.version con la letra «no tiene una versión legible del catálogo» (la reserva no ve lo no confirmado)', async ({ assert }) => {
+    const roles = await rolesOn()
+    await db.from('authz_catalog_version').where('id', 1).delete()
+    await (db as any).beginGlobalTransaction()
+    let error: any = null
+    try {
+      await syncAuthzCatalog(E3B_CATALOG as any)
+      error = await caught(() => roles.grant())
+    } finally {
+      await (db as any).rollbackGlobalTransaction()
+    }
+    assert.equal(error?.code, 'E_AUTHZ_BACKEND_UNAVAILABLE', `${error?.code} ${error?.message}`)
+    assert.include(String(error?.message), 'no tiene una versión legible del catálogo')
+  }).skip(!SERVER, 'PG y MySQL (sqlite-file: la trx global retiene el fichero; se salta con este motivo)')
 
   test('CA-23(a) · beginGlobalTransaction: con la opción encendida, un freeze tomado dentro de la trx global de Lucid se CONFIRMA (tras el rollback global la fila sigue congelada vista desde otra conexión)', async ({ assert }) => {
     const roles = await rolesOn()

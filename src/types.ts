@@ -38,6 +38,8 @@
  *    borra los hechos del scope exacto (los del catálogo) y demuestra cero.
  */
 
+import type { WriteAuthorityPool } from './shared/write_authority_pool.js'
+
 /** Referencia polimórfica al holder: morph name + uuid. */
 export interface SubjectRef {
   type: string
@@ -359,6 +361,17 @@ export interface AuthorizationDriverCapabilities {
    * `runAuthorizationDriverContract`.
    */
   snapshotDecisions?: boolean
+  /**
+   * **El catálogo de sus escrituras sabe ir por la reserva de la autoridad** (2.5.3 · E3b; opción raíz
+   * `writeAuthorityPool`). **Opcional y normalizada a `false`** (regla D15). Con `true` el driver trae
+   * `withWriteAuthorityPool(lane)` y, en esa vista, `grant`/`revoke`/`deny`/`removeDeny` leen el catálogo (versión y
+   * tablas) por la reserva: con el pool general retenido por las transacciones del llamante, la escritura con
+   * `{ transaction }` no espera una conexión que nunca llega. Sus LECTURAS no tocan la reserva. `database` = `true`;
+   * `openfga` no la declara: con la opción encendida la barrera del freeze va igual por la reserva (es del manager) y el
+   * manager avisa una vez. Un driver de terceros no puede declararla con honestidad en 2.5.3 (los métodos de carril del
+   * memo no se exportan). Par de caras en `runAuthorizationDriverContract`.
+   */
+  writeAuthorityPool?: boolean
 }
 
 /**
@@ -399,6 +412,8 @@ export const AUTHORIZATION_DRIVER_CAPABILITY_KEYS: ReadonlyArray<keyof Authoriza
   'experimental',
   // Rotación 2 · cierre 3 (D15, L12): opcional, normalizada a `false`; `database` declara `true`.
   'snapshotDecisions',
+  // 2.5.3 · E3b (D15): opcional, normalizada a `false`; `database` declara `true`.
+  'writeAuthorityPool',
 ] as const)
 
 /**
@@ -543,6 +558,13 @@ export interface AuthorizationDriver {
    * la caducidad exacta sin dormir.
    */
   withClock?(now: () => Date): AuthorizationDriver
+
+  /**
+   * Vista del driver cuyas ESCRITURAS de roles leen el catálogo por la reserva de la autoridad (2.5.3 · E3b;
+   * `capabilities.writeAuthorityPool`). Opcional: el manager la aplica solo si la capacidad es `true` y la opción
+   * `writeAuthorityPool` está encendida. `lane` es un objeto interno y opaco del paquete: nunca un cliente.
+   */
+  withWriteAuthorityPool?(lane: WriteAuthorityPool): AuthorizationDriver
 
   /**
    * Denies DIRECTOS vigentes del holder (2.1, B5): con `scope`, los de ese

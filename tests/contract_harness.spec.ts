@@ -99,13 +99,17 @@ test.group('juez — regla de capacidades y niveles', () => {
   // Rotación 2 · cierre 3 (regla D15, L12): el par `snapshotDecisions` registra su cara `false` (la de `NONE`, que no
   // trae la clave) desde `'2.1'` —necesita `listDenies`—: +1 en las cuentas de 2.1 y 2.2, ninguna en core/2.0
   // (73→74, 67→68, 86→87, 81→82, 90→91, 91→92, 77→78).
+  //
+  // E3b · 2.5.3 (firma A-2 del dueño, 2026-12-08): el par `writeAuthorityPool` (D15) registra UNA cara en TODOS los
+  // niveles (como `experimental`; omitida en `NONE` ⇒ un caso que juzga la cara del driver): +1 en las diez cuentas
+  // literales de este fichero (42→43, 55→56, 74→75, 68→69, 87→88, 82→83, 91→92, 42→43, 92→93, 78→79).
   test('sin level se registran solo los casos core; con 2.0 y 2.1 se añaden los nuevos, anidados', ({ assert }) => {
     const core = register(NONE)
     const full = register(NONE, { level: '2.0' })
     const primitives = register({ ...NONE, listDenies: true }, { level: '2.1' })
-    assert.lengthOf(core, 42)
-    assert.lengthOf(full, 55)
-    assert.lengthOf(primitives, 74)
+    assert.lengthOf(core, 43)
+    assert.lengthOf(full, 56)
+    assert.lengthOf(primitives, 75)
     // Todo caso core está también en 2.0, y todo 2.0 en 2.1: un harness de
     // un nivel anterior no pierde nada, y uno de 2.1 no puede saltarse nada.
     for (const title of core) assert.include(full, title)
@@ -137,7 +141,7 @@ test.group('juez — regla de capacidades y niveles', () => {
     for (const title of withIt) if (!needIt.includes(title)) assert.include(without, title)
     assert.lengthOf(without, withIt.length - needIt.length + 2)
     // Y el literal, para que el número documentado no pueda deslizarse en silencio.
-    assert.lengthOf(without, 68)
+    assert.lengthOf(without, 69)
     // Sin nivel 2.1 no hay caso que observe `listDenies: true`: se rechaza, como cualquier promesa sin juez.
     assert.throws(() => register({ ...NONE, listDenies: true }), /'listDenies: true'/)
     assert.throws(() => register({ ...NONE, listDenies: true }, { level: '2.0' }), /'listDenies: true'/)
@@ -183,7 +187,7 @@ test.group('juez — regla de capacidades y niveles', () => {
     // Y desde asentar · cierre 2 (D-1) OTRO más en '2.2': `revoke` por slug decide con el catálogo en fresco aunque el
     // memo tenga ventana (K4, paridad entre drivers), así que suma uno.
     assert.lengthOf(scoped, primitives.length + 13)
-    assert.lengthOf(scoped, 87)
+    assert.lengthOf(scoped, 88)
     assert.lengthOf(scoped.filter((t) => /^sin enumerateFacts el driver NO puede ser el origen/.test(t)), 1)
     assert.lengthOf(
       register({ ...base, enumerateFacts: true }, { level: '2.2' }).filter((t) => /^enumerateFacts: los hechos/.test(t)),
@@ -217,7 +221,7 @@ test.group('juez — regla de capacidades y niveles', () => {
     assert.lengthOf(withPurge, scoped.length + 5)
     assert.lengthOf(withPurge.filter((t) => /^composición \(3G · W4/.test(t)), 1)
     // Sin listDenies en 2.2: la cara «defineScopedRole lo dice con 500» sustituye a la de la delegación.
-    assert.lengthOf(withoutDenies, 82)
+    assert.lengthOf(withoutDenies, 83)
     assert.lengthOf(withoutDenies.filter((t) => /^sin listDenies en el puerto: defineScopedRole/.test(t)), 1)
     assert.isEmpty(withoutDenies.filter((t) => /^defineScopedRole:/.test(t)))
     assert.isEmpty(scoped.filter((t) => /^defineScopedRole:/.test(t)))
@@ -226,7 +230,7 @@ test.group('juez — regla de capacidades y niveles', () => {
     assert.throws(() => register({ ...base, purgeRole: true }, { level: '2.1' }), /'purgeRole: true'/)
     assert.throws(() => register({ ...NONE, purgeRole: true }), /'purgeRole: true'/)
     // Y con el reloj, los 4 de J1 se suman igual.
-    assert.lengthOf(register({ ...base, injectableClock: true }, { level: '2.2' }), 91)
+    assert.lengthOf(register({ ...base, injectableClock: true }, { level: '2.2' }), 92)
   })
 
   test("3E · R2: serializedCatalogWrites es un par de capacidad de '2.2': true ⇒ la carrera de dos define exige EXACTAMENTE un ganador y 422 para el perdedor; false ⇒ la forma laxa (nunca dos, el perdedor no escribe); true sin caso que lo observe se rechaza", ({
@@ -290,10 +294,10 @@ test.group('juez — regla de capacidades y niveles', () => {
     const coreTrue = register({ ...NONE, transactionalWrites: true })
     assert.lengthOf(coreTrue.filter(trueFace), 1, 'la cara true se registra en core')
     assert.lengthOf(coreTrue.filter(face), 0, 'y la false no')
-    assert.lengthOf(coreTrue, 42)
+    assert.lengthOf(coreTrue, 43)
     const fullTrue = register({ ...NONE, listDenies: true, purgeRole: true, transactionalWrites: true }, { level: '2.2' })
     assert.lengthOf(fullTrue.filter(trueFace), 1, 'y en 2.2')
-    assert.lengthOf(fullTrue, 92, 'la misma cuenta que con purgeRole: true y la cara false (87 + 5)')
+    assert.lengthOf(fullTrue, 93, 'la misma cuenta que con purgeRole: true y la cara false (88 + 5)')
     // Y la regla del guard, juzgada en puro: con la cara `false` SIN registrar,
     // `transactionalWrites: false` queda sin cubrir (los demás pares de nivel
     // no: `listDenies: false` en core es legítimo), y con `true` también.
@@ -333,7 +337,7 @@ test.group('juez — regla de capacidades y niveles', () => {
     assert.isEmpty(fullWithout.filter(exact))
     assert.isEmpty(fullWithout.filter(managerClock))
     assert.lengthOf(fullWith, fullWithout.length + 4)
-    assert.lengthOf(fullWith, 78)
+    assert.lengthOf(fullWith, 79)
   })
 
   test("rotación 2 · cierre 3 · snapshotDecisions es un par de '2.1' (D15): false ⇒ la cara «el puerto NO trae readSnapshot y el manager compone»; true ⇒ las DOS caras true (readSnapshot = los métodos homónimos; el manager hace UNA llamada) y no la false; ausente ⇒ UN caso que juzga la cara del driver; true por debajo de 2.1 se rechaza", ({

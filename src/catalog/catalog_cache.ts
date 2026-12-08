@@ -14,7 +14,7 @@ import { isValidScopeType, scopeFromKey } from '../identity.js'
 import { systemClock } from '../clock.js'
 import { isSqliteDialect } from '../shared/sql_expiry.js'
 import { authorityClient } from '../shared/authority_client.js'
-import { writeLaneConnection, type WriteAuthorityPool } from '../shared/write_authority_pool.js'
+import { writeAuthorityPoolFrom, writeLaneConnection, type WriteAuthorityPool } from '../shared/write_authority_pool.js'
 
 export type { CatalogRole, CatalogRoleRef }
 
@@ -646,7 +646,8 @@ export class CatalogCache {
   }
 
   /** `view()` por el carril de escritura: la misma política, su propia comprobación y su propia carga, por la reserva. */
-  async [WRITE_VIEW](lane: WriteAuthorityPool): Promise<CatalogView> {
+  async [WRITE_VIEW](requested: WriteAuthorityPool): Promise<CatalogView> {
+    const lane = this.#laneFor(requested)
     const current = this.#view
     if (current && this.#isFresh()) {
       if (!this.#needsCheck()) return current
@@ -665,7 +666,8 @@ export class CatalogCache {
    * carga en vuelo de SU carril y después relee la versión; nunca la carga general, cuyo pool pueden tener retenido las
    * transacciones del llamante.
    */
-  async [WRITE_FRESH_VIEW](lane: WriteAuthorityPool): Promise<CatalogView> {
+  async [WRITE_FRESH_VIEW](requested: WriteAuthorityPool): Promise<CatalogView> {
+    const lane = this.#laneFor(requested)
     if (this.#writeLoading) await this.#writeLoading.catch(() => undefined)
     const current = this.#view
     if (!current || !this.#isFresh()) return this.#reload(undefined, lane)
@@ -675,6 +677,24 @@ export class CatalogCache {
       return current
     }
     return this.#reload(dbVersion, lane)
+  }
+
+  /**
+   * El carril con el que lee ESTE memo («Para el coordinador» 2 del plan de E3b): la espera de la reserva tiene que caber
+   * en el plazo de cada sentencia (`#timeoutMs`). Un `acquireTimeoutMs` EXPLÍCITO que no cabe es 500; el de por defecto
+   * se recorta a `floor(0,8 × min(defecto, #timeoutMs))`, sin error (otra clave: otra reserva del mismo origen).
+   */
+  #laneFor(lane: WriteAuthorityPool): WriteAuthorityPool {
+    if (lane.acquireTimeoutMs < this.#timeoutMs) return lane
+    if (lane.explicitAcquire) {
+      throw new AuthorizationConfigError(
+        `writeAuthorityPool.acquireTimeoutMs (${lane.acquireTimeoutMs}) tiene que ser menor que el timeoutMs del memo del ` +
+          `catálogo (${this.#timeoutMs}): la espera de la reserva va dentro del plazo de cada lectura. Bájalo o quítalo ` +
+          `(el de por defecto se ajusta solo).`
+      )
+    }
+    const acquireTimeoutMs = Math.max(1, Math.floor(0.8 * Math.min(lane.acquireTimeoutMs, this.#timeoutMs)))
+    return writeAuthorityPoolFrom({ max: lane.max, acquireTimeoutMs }, undefined, lane.db)!
   }
 
   /** Una carga compartida; `knownVersion` es la fila recién leída por una revalidación (se ahorra releerla). */

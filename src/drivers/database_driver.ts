@@ -56,7 +56,8 @@ import {
 import { assertCallerTransaction } from '../shared/transaction_guard.js'
 import { authorityClient } from '../shared/authority_client.js'
 import { assertAssignableAt } from '../catalog/catalog.js'
-import { CatalogCache, GLOBAL_OWNER_KEY, assertCatalogOptions, isRoleVisibleWith, withAuthzCatalogWrite } from '../catalog/catalog_cache.js'
+import { CatalogCache, GLOBAL_OWNER_KEY, WRITE_FRESH_VIEW, WRITE_VIEW, assertCatalogOptions, isRoleVisibleWith, withAuthzCatalogWrite } from '../catalog/catalog_cache.js'
+import { WriteAuthorityPool } from '../shared/write_authority_pool.js'
 import type { CatalogRevalidate, CatalogRole, CatalogView } from '../catalog/catalog_cache.js'
 import { isClock, systemClock } from '../clock.js'
 import type { Clock } from '../clock.js'
@@ -534,6 +535,11 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
    */
   private factsAuthority = false
   /**
+   * El carril de la reserva (2.5.3 · E3b), solo en la vista `withWriteAuthorityPool`: el catálogo de `grant`, `revoke`,
+   * `deny` y `removeDeny` se lee por la reserva. En el driver, `undefined`: el catálogo de hoy. Las lecturas nunca lo usan.
+   */
+  private writeLane: WriteAuthorityPool | undefined = undefined
+  /**
    * Memo del catálogo (2A): `findPermission`/`findRole` leen de aquí; los
    * hechos (asignaciones, denies y el join con los vínculos) siguen en SQL en
    * cada pregunta. Se revalida contra `authz_catalog_version` (2D · F1);
@@ -579,6 +585,9 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
       // Rotación 2 · cierre 3 (D15, L12): toda decisión que combina concesión y deny se lee en UNA sentencia
       // (`readFoto`), y `readSnapshot` da esa foto a las composiciones del manager.
       snapshotDecisions: true,
+      // 2.5.3 · E3b (D15): el catálogo de sus escrituras sabe ir por la reserva (`withWriteAuthorityPool`). Un `catalog`
+      // inyectado sin el carril de escritura se trata como un driver sin la capacidad.
+      writeAuthorityPool: options.catalog === undefined || typeof (options.catalog as any)[WRITE_VIEW] === 'function',
     })
     assertCatalogOptions('DatabaseAuthorizationDriver', options)
     this.catalog =
@@ -592,6 +601,7 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
    * `view()` (el contrato del memo es suyo). Gemelo de `OpenFgaAuthorizationDriver.writeCatalog`.
    */
   private writeCatalog(): Promise<CatalogView> {
+    if (this.writeLane !== undefined) return this.catalog[WRITE_FRESH_VIEW](this.writeLane)
     const catalog = this.catalog as { freshView?: () => Promise<CatalogView>; view(): Promise<CatalogView> }
     return typeof catalog.freshView === 'function' ? catalog.freshView() : catalog.view()
   }
@@ -621,6 +631,39 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
     }
     const view: this = Object.create(this)
     view.now = now
+    return view
+  }
+
+  /**
+   * **Vista de este driver cuyas ESCRITURAS leen el catálogo por la reserva** (2.5.3 · E3b; capacidad
+   * `writeAuthorityPool`): `grant`, `revoke` (en fresco), `deny` y `removeDeny` (`findPermission`). Las lecturas siguen
+   * por el catálogo de hoy. Es lo que aplica el manager con la opción `writeAuthorityPool` encendida; misma técnica que
+   * `withClock`: herencia por prototipo, un campo. `lane` es el carril interno del paquete, nunca un cliente: otra cosa
+   * es 500. Un `acquireTimeoutMs` EXPLÍCITO que no sea menor que el `timeoutMs` del driver es 500 aquí, al resolver el
+   * driver (el de por defecto lo recorta el memo, sin error).
+   */
+  withWriteAuthorityPool(lane: WriteAuthorityPool): AuthorizationDriver {
+    if (!(lane instanceof WriteAuthorityPool)) {
+      throw new AuthorizationConfigError(
+        `withWriteAuthorityPool: el carril tiene que ser el de la opción writeAuthorityPool del paquete, nunca un cliente ` +
+          `ni una transacción (llegó ${lane === null ? 'null' : typeof lane})`
+      )
+    }
+    if (this.capabilities.writeAuthorityPool !== true) {
+      throw new AuthorizationConfigError(
+        `withWriteAuthorityPool: este driver 'database' tiene un catalog inyectado sin el carril de escritura; no declara la ` +
+          `capacidad writeAuthorityPool`
+      )
+    }
+    if (lane.explicitAcquire && lane.acquireTimeoutMs >= this.timeoutMs) {
+      throw new AuthorizationConfigError(
+        `writeAuthorityPool.acquireTimeoutMs (${lane.acquireTimeoutMs}) tiene que ser menor que el timeoutMs del driver ` +
+          `'database' (${this.timeoutMs}): la espera de la reserva va dentro del plazo de cada lectura del catálogo. Bájalo o ` +
+          `quítalo (el de por defecto se ajusta solo).`
+      )
+    }
+    const view: this = Object.create(this)
+    view.writeLane = lane
     return view
   }
 
@@ -794,8 +837,10 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
 
   // Catálogo desde el memo (2A): una carga por proceso/driver, no una
   // consulta por pregunta. Un fallo de carga sale como 503, igual que antes.
-  private async findPermission(slug: string): Promise<{ uuid: string } | null> {
-    return (await this.catalog.view()).permission(slug)
+  private async findPermission(slug: string, lane?: WriteAuthorityPool): Promise<{ uuid: string } | null> {
+    // E3b: `deny`/`removeDeny` pasan el carril de su vista; las lecturas, nada (el memo de hoy).
+    const catalog = lane === undefined ? await this.catalog.view() : await this.catalog[WRITE_VIEW](lane)
+    return catalog.permission(slug)
   }
 
   /**
@@ -881,7 +926,7 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
     // global, o local a un ancestro-o-igual), con una composición legal (B5).
     const chain = await this.knownScope(scope, 'grant')
     const [target] = chain
-    const catalog = await this.catalog.view()
+    const catalog = this.writeLane === undefined ? await this.catalog.view() : await this.catalog[WRITE_VIEW](this.writeLane)
     const declared = resolveRoleQuery(catalog, role, target, chainKeysFrom(chain)[0])
     assertRoleAssignableAt(catalog, declared)
     const roleUuid = declared.uuid
@@ -1044,7 +1089,7 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
 
   async deny(subject: SubjectRef, permission: string, scope: ScopeRef, options?: WriteOptions): Promise<void> {
     assertIdentity({ subject, permission, scope })
-    const perm = await this.findPermission(permission)
+    const perm = await this.findPermission(permission, this.writeLane)
     if (!perm) throw new UnknownPermissionError(permission)
     const [target] = await this.knownScope(scope, 'deny')
     const { client, external } = this.writer('deny', options)
@@ -1088,7 +1133,7 @@ export class DatabaseAuthorizationDriver implements AuthorizationDriver {
 
   async removeDeny(subject: SubjectRef, permission: string, scope: ScopeRef, options?: WriteOptions): Promise<void> {
     assertIdentity({ subject, permission, scope })
-    const perm = await this.findPermission(permission)
+    const perm = await this.findPermission(permission, this.writeLane)
     if (!perm) throw new UnknownPermissionError(permission)
     // Mismo fan-out que `revoke` (3b-8 · A4): quitar un deny de menos por un
     // alias sería un deny fantasma que nadie puede levantar.

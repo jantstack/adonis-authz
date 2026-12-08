@@ -3361,6 +3361,8 @@ test.group('facts · 3b-2e · E2 — el README promete el literal del cruce 6 y 
       experimental: false,
       // Rotación 2 · cierre 3 (L12): cada decisión en UNA sentencia; `readSnapshot` para el manager.
       snapshotDecisions: true,
+      // E3b · 2.5.3 (firma A-2): el catálogo de sus escrituras sabe ir por la reserva (`withWriteAuthorityPool`).
+      writeAuthorityPool: true,
     })
     assert.equal(new DatabaseAuthorizationDriver({ transactionalWrites: false }).capabilities.transactionalWrites, false)
     const database = new DatabaseAuthorizationDriver({})

@@ -39,6 +39,7 @@ import {
   ENGINE,
   burstAll,
   burstSerial,
+  capturingWarnings,
   closeReserves,
   drained,
   foreignReadMs,
@@ -175,12 +176,9 @@ test.group(`E3b · ráfagas con writeAuthorityPool (${ENGINE})`, (group) => {
   test('CA-1(a) · grant {transaction}: N = pool.max ∈ {2, 4, 5} a la vez, catálogo caliente con { everyMs } (solo la barrera fuera de la trx), árbol por la trx: entran las N', async ({ assert }) => {
     for (const n of [2, 4, 5]) await assertBurstEnters(assert, 'grant', n, 'als', 'every')
   }).skip(!SERVER, 'PG/MySQL: Promise.all (sqlite-file serializa: CA-1s)').timeout(90_000)
-  untilCured(
-    test("CA-1(b) · grant {transaction}: N = pool.max ∈ {2, 4, 5} a la vez, catálogo 'always' (barrera y versión fuera de la trx), árbol por la trx: entran las N", async ({ assert }) => {
-      for (const n of [2, 4, 5]) await assertBurstEnters(assert, 'grant', n, 'als', 'always')
-    }).skip(!SERVER, 'PG/MySQL: Promise.all (sqlite-file serializa: CA-1s)').timeout(90_000),
-    'C5: el catálogo de las escrituras de database todavía va por el pool general'
-  )
+  test("CA-1(b) · grant {transaction}: N = pool.max ∈ {2, 4, 5} a la vez, catálogo 'always' (barrera y versión fuera de la trx), árbol por la trx: entran las N", async ({ assert }) => {
+    for (const n of [2, 4, 5]) await assertBurstEnters(assert, 'grant', n, 'als', 'always')
+  }).skip(!SERVER, 'PG/MySQL: Promise.all (sqlite-file serializa: CA-1s)').timeout(90_000)
   test('CA-1s · grant {transaction} en sqlite-file: N = pool.max ∈ {2, 5} trx retienen su conexión sin leer; las N escrituras EN SERIE entran (ninguna freeze.read vencida)', async ({ assert }) => {
     for (const n of [2, 5]) await assertSerialEnters(assert, 'grant', n)
   }).skip(ENGINE !== 'sqlite-file', 'solo sqlite-file').timeout(60_000)
@@ -535,6 +533,37 @@ test.group(`E3b · ráfagas con writeAuthorityPool (${ENGINE})`, (group) => {
     assert.deepEqual(catalogOnReserve, [], 'ninguna sentencia de catálogo de openfga por la reserva')
   }).skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
 
+  test('CA-22 (aviso, C5) · manager de roles con el driver openfga (no declara la capacidad) y la opción encendida: UN aviso por manager raíz que nombra el driver y la opción', async ({ assert }) => {
+    const tree = memoryScopeTree()
+    const holders = { users: 'user' }
+    const driver: any = new OpenFgaAuthorizationDriver({
+      ...OPENFGA_OPT_IN,
+      apiUrl: 'http://127.0.0.1:9',
+      storeId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+      modelId: TEST_MODEL_ID,
+      holderTypes: holders,
+      resolveChain: resolveChainFrom(tree),
+      acceptScopeDriftRisk: true,
+      logger: { warn: () => {} },
+    } as any)
+    installMemoryClient(driver, new FgaMemoryStore({ model: generatedModel(holders, ['docs:read', 'docs:write']) }).client('e3b-aviso'))
+    const manager = new AuthorizationManager({
+      default: 'openfga',
+      drivers: { openfga: () => driver },
+      holderTypes: holders,
+      scopes: { resolveChain: resolveChainFrom(tree), acceptScopeDriftRisk: true },
+      writeAuthorityPool: POOL,
+    } as any)
+    const { warnings } = await capturingWarnings(async () => {
+      await manager.driver()
+      await manager.driver()
+      await manager.forRequest().capabilities()
+    })
+    const lane = warnings.filter((w) => w.includes('writeAuthorityPool'))
+    assert.lengthOf(lane, 1, JSON.stringify(warnings))
+    assert.include(lane[0], "'openfga'")
+  })
+
   /* ── CA-14 · la reserva no retiene y pide: batería con max: 1 y el pool general agotado ── */
   async function battery(assert: any, kind: 'roles' | 'rest') {
     const P = 2
@@ -616,14 +645,11 @@ test.group(`E3b · ráfagas con writeAuthorityPool (${ENGINE})`, (group) => {
     assert.deepEqual(failures, [], 'cada operación con { transaction } se cumple en menos de 2 s con la reserva max: 1 y el pool general agotado')
   }
 
-  untilCured(
-    test("CA-14 · roles (grant, revoke, deny, removeDeny) con { transaction }, reserva max: 1, pool general agotado, catálogo 'always' en frío, hook onWrite y requireWithin: cada una se cumple en < 2 s", async ({ assert }) => {
-      await battery(assert, 'roles')
-    })
-      .skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
-      .timeout(60_000),
-    'C5: el catálogo de las escrituras de roles todavía va por el pool general'
-  )
+  test("CA-14 · roles (grant, revoke, deny, removeDeny) con { transaction }, reserva max: 1, pool general agotado, catálogo 'always' en frío, hook onWrite y requireWithin: cada una se cumple en < 2 s", async ({ assert }) => {
+    await battery(assert, 'roles')
+  })
+    .skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+    .timeout(60_000)
   test('CA-14 · relaciones (relate, unrelate, deny, removeDeny) y scopes.* (attached, moved, detached) con { transaction }, reserva max: 1, pool general agotado, hook onWrite y requireWithin: cada una se cumple en < 2 s', async ({ assert }) => {
     await battery(assert, 'rest')
   })

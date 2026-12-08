@@ -5979,6 +5979,7 @@ const DB_NOT_FACT_READS: Record<string, string> = {
   constructor: 'construye',
   withChainResolver: 'VISTA por prototipo: hereda los métodos medidos',
   withClock: 'VISTA por prototipo: hereda los métodos medidos',
+  withWriteAuthorityPool: 'VISTA por prototipo: hereda los métodos medidos',
   grant: 'ESCRITURA (su «¿ya existe?» es parte de la escritura: database.trx.reads)',
   revoke: 'ESCRITURA',
   deny: 'ESCRITURA',
@@ -6980,7 +6981,7 @@ function writeLaneViolations(read: (file: string) => string, files: string[]): s
   if (!(member('#load') ?? '').includes('const authority = authorityClient(db, writeLaneConnection(lane))')) out.push(`${CACHE} · #load: la carga no pide su cliente con authorityClient(db, writeLaneConnection(lane))`)
   if (!(member('#sql') ?? '').includes('this.#laneDeadline(')) out.push(`${CACHE} · #sql: las sentencias del carril sin plazo total (withDeadline)`)
   if (!(member('#laneDeadline') ?? '').includes('withDeadline(promise, this.#timeoutMs,')) out.push(`${CACHE} · #laneDeadline: no envuelve en withDeadline al timeoutMs del memo`)
-  for (const name of ['\\[WRITE_VIEW\\]', '\\[WRITE_FRESH_VIEW\\]', '#load', '#readLaneVersion', '#readVersion', '#sql', '#laneDeadline', '#reload', '#revalidate']) {
+  for (const name of ['\\[WRITE_VIEW\\]', '\\[WRITE_FRESH_VIEW\\]', '#laneFor', '#load', '#readLaneVersion', '#readVersion', '#sql', '#laneDeadline', '#reload', '#revalidate']) {
     const body = member(name)
     if (body === null) out.push(`${CACHE} · ${name.replace(/\\/g, '')}: no existe`)
     else if (/\btransaction\b/.test(body)) out.push(`${CACHE} · ${name.replace(/\\/g, '')}: el carril abre o usa una transacción (la reserva no retiene y pide)`)
@@ -6990,6 +6991,19 @@ function writeLaneViolations(read: (file: string) => string, files: string[]): s
   }
   if (!(authoritySite(read('src/manager.ts'), 'member', '#resolvedRoles') ?? '').includes('[WRITE_VIEW](this.#lane)')) {
     out.push('src/manager.ts · #resolvedRoles: el catálogo del hook de una escritura no va por el carril de escritura')
+  }
+  // C5 · el driver `database`: el carril de su vista solo lo leen las cuatro escrituras (y `writeCatalog`, de `revoke`).
+  const DRIVER = 'src/drivers/database_driver.ts'
+  const driverSource = read(DRIVER)
+  const laned = ['grant', 'deny', 'removeDeny', 'writeCatalog', 'withWriteAuthorityPool']
+  let driverRest = stripComments(driverSource).replace(/^  private writeLane: WriteAuthorityPool \| undefined = undefined$/m, '')
+  for (const name of laned) {
+    const body = authoritySite(driverSource, 'member', name)
+    if (body === null) out.push(`${DRIVER} · ${name}: no existe`)
+    else driverRest = driverRest.replace(body, '')
+  }
+  for (const m of driverRest.matchAll(/\bwriteLane\b/g)) {
+    out.push(`${DRIVER}:${driverRest.slice(0, m.index!).split('\n').length}: writeLane fuera de las escrituras (una lectura por la reserva, D-7)`)
   }
   // C3 · los managers: toda llamada al freeze pasa el carril del manager, y el carril nunca sale de las opciones.
   for (const file of ['src/manager.ts', 'src/relations/manager.ts']) {
@@ -7007,7 +7021,13 @@ function writeLaneViolations(read: (file: string) => string, files: string[]): s
       out.push(`${file}:${body.slice(0, m.index!).split('\n').length}: «lane» fuera de this.#lane (el carril sale de otra parte: las opciones de una escritura)`)
     }
     const ctor = authoritySite(read(file), 'member', 'constructor') ?? ''
-    const outsideCtor = body.replace(stripComments(ctor), '').replace(/^  writeAuthorityPool\?: WriteAuthorityPoolOption$/m, '')
+    // C5: la capacidad del driver (`capabilities?.writeAuthorityPool`), su vista y el texto del aviso no LEEN la opción.
+    const outsideCtor = body
+      .replace(stripComments(ctor), '')
+      .replace(/^  writeAuthorityPool\?: WriteAuthorityPoolOption$/m, '')
+      .replace(/\bcapabilities\?\.writeAuthorityPool\b/g, '')
+      .replace(/\bwithWriteAuthorityPool\b/g, '')
+      .replace(/`[^`\n]*`|'[^'\n]*'/g, "''")
     for (const m of outsideCtor.matchAll(/\bwriteAuthorityPool\b/g)) {
       out.push(`${file}:${outsideCtor.slice(0, m.index!).split('\n').length}: writeAuthorityPool leído fuera del constructor`)
     }
@@ -7195,5 +7215,26 @@ test.group('GS · P · authority.write-lane (E3b · 2.5.3)', () => {
         await pending.promise.catch(() => undefined)
       }
     })
+
+    // (8) LA CAPACIDAD (C5): el manager aplica la vista solo si el driver la declara; si no, avisa UNA vez.
+    const { AuthorizationManager } = await import('../src/manager.js')
+    const { capturingWarnings } = await import('./helpers/write_authority.js')
+    const capable = new DatabaseAuthorizationDriver()
+    const incapable = Object.create(new DatabaseAuthorizationDriver())
+    Object.defineProperty(incapable, 'capabilities', { value: Object.freeze({ ...capable.capabilities, writeAuthorityPool: false }), enumerable: false })
+    // Un tercero que trae el método pero NO declara la capacidad: decide la capacidad, no el método.
+    Object.defineProperty(incapable, 'withWriteAuthorityPool', { value: function (this: object) { return Object.create(this) }, enumerable: false })
+    const over = (driver: unknown) =>
+      new AuthorizationManager({ default: 'database', drivers: { database: () => driver as any }, holderTypes: { users: 'user' }, requireWithin: true, requireActor: true, writeAuthorityPool: { max: 2 } } as any)
+    const withView = await over(capable).driver()
+    assert.strictEqual(Object.getPrototypeOf(withView), capable, red('con la capacidad, el manager no aplica withWriteAuthorityPool'))
+    const quietManager = over(incapable)
+    const { value: plain, warnings } = await capturingWarnings(async () => {
+      const first = await quietManager.driver()
+      await quietManager.driver()
+      return first
+    })
+    assert.strictEqual(plain, incapable, red('sin la capacidad, el manager aplicó la vista igual (el catálogo de un driver que no sabe, por la reserva)'))
+    assert.lengthOf(warnings.filter((w) => w.includes('writeAuthorityPool') && w.includes("'database'")), 1, red(`sin la capacidad, un aviso por manager raíz (${JSON.stringify(warnings)})`))
   }).timeout(TEST_TIMEOUT)
 })

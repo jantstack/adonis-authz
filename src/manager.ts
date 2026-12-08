@@ -527,6 +527,20 @@ export class AuthorizationManager {
       }
       driver = driver.withClock(clock)
     }
+    // 2.5.3 · E3b: con la reserva, el catálogo de las escrituras va por ella si el driver lo sabe hacer (la capacidad); si
+    // no, la barrera del freeze va igual por la reserva (es del manager) y se avisa UNA vez por manager raíz.
+    if (this.#lane !== undefined) {
+      if (driver.capabilities?.writeAuthorityPool === true && typeof driver.withWriteAuthorityPool === 'function') {
+        driver = driver.withWriteAuthorityPool(this.#lane)
+      } else if (this.#config.warnOnOptInSecurity !== false) {
+        console.warn(
+          `authz: writeAuthorityPool está encendida pero el driver '${this.#config.default}' no declara la capacidad ` +
+            `writeAuthorityPool: la barrera del freeze sale por la reserva, pero el catálogo de sus escrituras sigue por ` +
+            `el pool general (con ese pool retenido por tus transacciones, una escritura con { transaction } puede ` +
+            `esperar). Silencia este aviso con warnOnOptInSecurity: false.`
+        )
+      }
+    }
     this.#assertTransactionalWritesRequired(driver)
     this.#assertScopeDriftGuarded(driver)
     this.#driver = driver

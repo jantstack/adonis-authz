@@ -1292,6 +1292,9 @@ export const GUARD_PROPERTIES: GuardProperty[] = [
       'reserve.no-deadline',
       'reserve.authorize-through-reserve',
       'reserve.hold-and-ask',
+      // C5 · la capacidad.
+      'capability.ignored',
+      'capability.no-warning',
     ],
   },
 ]

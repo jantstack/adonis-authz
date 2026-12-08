@@ -94,6 +94,10 @@ const CAPABILITIES_TODAY: DriverCapabilities = {
   enumerateFacts: false,
   // Rotación 2 · cierre 3 (D15, L12): `database` lee concesión y deny en UNA sentencia y trae `readSnapshot`.
   snapshotDecisions: true,
+  // E3b · 2.5.3 (D15; firma A-2): `database` lee el catálogo de sus escrituras por la reserva (`withWriteAuthorityPool`).
+  // En `:memory:` la cara dice que encender la opción es 500; en los demás motores, que la escritura entra con el pool
+  // general agotado.
+  writeAuthorityPool: true,
 }
 
 runAuthorizationDriverContract({

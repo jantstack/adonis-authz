@@ -16,6 +16,7 @@ import { AuthorizationManager } from '../manager.js'
 import db from '@adonisjs/lucid/services/db'
 import { CatalogCache, GLOBAL_OWNER_KEY, withAuthzCatalogWrite } from '../catalog/catalog_cache.js'
 import { scopeKey } from '../identity.js'
+import { deriveWriteAuthorityConfig } from '../shared/write_authority_pool.js'
 import type { AuthorizationConfig } from '../define_config.js'
 import { descendantsFrom, memoryScopeTree, resolveChainFrom } from './scope_tree.js'
 import type { ContractScopeTree } from './scope_tree.js'
@@ -250,6 +251,17 @@ export interface DriverCapabilities {
    * guardia `database.decision.snapshot` del paquete.
    */
   snapshotDecisions?: boolean
+  /**
+   * **El catálogo de las escrituras sabe ir por la reserva de la autoridad** (2.5.3 · E3b;
+   * `AuthorizationDriverCapabilities.writeAuthorityPool`). Opcional (regla D15): omitida, el juez juzga la cara que el
+   * DRIVER declara. Una cara por nivel. Con la primaria SQLite en memoria las DOS caras fijan lo mismo: encender la
+   * opción es 500 `E_AUTHZ_CONFIG` con cero sentencias. En los demás motores, con `true`: el driver trae
+   * `withWriteAuthorityPool` y, con el pool general de la primaria agotado y la reserva en `max: 1`, un `grant` con
+   * `{ transaction }` entra (con `transactionalWrites: false`, el catálogo de un `grant` sale por la reserva); con
+   * `false`: un aviso por manager raíz, el catálogo de la escritura por la primaria y la barrera por la reserva. Libera lo
+   * que toma y cierra la reserva al terminar.
+   */
+  writeAuthorityPool?: boolean
 }
 
 /**
@@ -263,6 +275,7 @@ type OptionalDriverCapability = {
 const OPTIONAL_DRIVER_CAPABILITIES: Readonly<Record<OptionalDriverCapability, true>> = Object.freeze({
   experimental: true,
   snapshotDecisions: true,
+  writeAuthorityPool: true,
 })
 
 /**
@@ -4803,6 +4816,165 @@ export function registerAuthorizationDriverContract(
           const published = await managerOver().capabilities()
           assert.strictEqual(published.experimental, false)
         })
+      },
+    })
+
+    // ── 2.5.3 · E3b · `writeAuthorityPool` (regla D15; firma A-2 del dueño) ─────────
+    // La capacidad dice que el catálogo de las escrituras del driver sabe ir por la reserva de la autoridad (la opción raíz
+    // `writeAuthorityPool`). Una cara por nivel (como `experimental`). Lo que el juez observa: en SQLite en memoria,
+    // que encender la opción es 500 sin una sentencia (las dos caras); fuera, con `true`, que una escritura con
+    // `{ transaction }` entra con el pool general agotado, y con `false`, el aviso y por dónde sale cada sentencia.
+    const RESERVE_MARK = '~authz-write-authority~'
+    const lucidManager = () => (db as any).manager
+    const primaryIsMemory = () => {
+      try {
+        deriveWriteAuthorityConfig(lucidManager().get(db.primaryConnectionName)?.config, { max: 1, acquireTimeoutMs: 1 }, db.primaryConnectionName)
+        return false
+      } catch {
+        return true
+      }
+    }
+    /** Escucha el `query` de los knex de la primaria y de sus reservas (también las que se conecten mientras dura). */
+    const listenStatements = () => {
+      const seen: Array<{ connection: string; sql: string }> = []
+      const stops: Array<() => void> = []
+      const attached = new Set<unknown>()
+      const attach = (name: string, client: any) => {
+        if (!client || attached.has(client)) return
+        attached.add(client)
+        const onQuery = (q: any) => seen.push({ connection: name, sql: String(q.sql) })
+        client.on('query', onQuery)
+        stops.push(() => client.removeListener('query', onQuery))
+      }
+      const origin = db.primaryConnectionName
+      for (const [name, node] of lucidManager().connections as Map<string, any>) {
+        if (name === origin || name.startsWith(`${origin}${RESERVE_MARK}`)) attach(name, node?.connection?.client)
+      }
+      const emitter: any = lucidManager().emitter
+      const onConnect = (connection: any) => {
+        if (String(connection.name).startsWith(`${origin}${RESERVE_MARK}`)) attach(connection.name, connection.client)
+      }
+      emitter?.on?.('db:connection:connect', onConnect)
+      stops.push(() => emitter?.off?.('db:connection:connect', onConnect))
+      return { seen, stop: () => stops.forEach((stop) => stop()) }
+    }
+    const closeReservesOfPrimary = async () => {
+      const origin = db.primaryConnectionName
+      for (const name of [...lucidManager().connections.keys()] as string[]) {
+        if (name.startsWith(`${origin}${RESERVE_MARK}`)) await lucidManager().close(name)
+      }
+    }
+    const onReserve = (s: { connection: string }) => s.connection.includes(RESERVE_MARK)
+    const catalogSql = (s: { sql: string }) => /from\s+[`"]?authz_(permissions|roles|role_permissions)[`"]?/i.test(s.sql)
+    const barrierSql = (s: { sql: string }) => /freeze_reason/.test(s.sql)
+    /** SQLite en memoria (pool 1): encender la opción es 500 `E_AUTHZ_CONFIG` nombrándola, sin una sentencia. */
+    const assertMemoryRefuses = async (assert: Assert) => {
+      const org = await orgUnder(tree, APP_SCOPE)
+      const listening = listenStatements()
+      let error: any = null
+      try {
+        await managerOver({ writeAuthorityPool: { max: 1 } }).grant(subject(), 'org-editor', org)
+      } catch (caught) {
+        error = caught
+      } finally {
+        listening.stop()
+      }
+      assert.equal(error?.code, 'E_AUTHZ_CONFIG', `encender writeAuthorityPool con la primaria en memoria es 500 (${error?.code ?? 'entró'})`)
+      assert.include(String(error?.message), 'writeAuthorityPool')
+      assert.deepEqual(listening.seen, [], 'ni una sentencia')
+    }
+    caseFor('writeAuthorityPool', {
+      whenTrue: () => {
+        test('writeAuthorityPool:true · el driver trae withWriteAuthorityPool y, con la opción encendida, una escritura con { transaction } ENTRA con el pool general de la primaria agotado y la reserva en max: 1 (en SQLite en memoria: encenderla es 500 sin una sentencia)', async ({
+          assert,
+        }) => {
+          assert.strictEqual(driver.capabilities?.writeAuthorityPool, true, 'el harness declara writeAuthorityPool: true y el driver no: declara lo observable')
+          assert.typeOf(driver.withWriteAuthorityPool, 'function', 'writeAuthorityPool: true exige withWriteAuthorityPool en el puerto')
+          assert.strictEqual((await managerOver().capabilities()).writeAuthorityPool, true)
+          if (primaryIsMemory()) return assertMemoryRefuses(assert)
+          const org = await orgUnder(tree, APP_SCOPE)
+          // El árbol es del consumidor, no de la autoridad: un arnés que lo lee por el pool general (p. ej. un árbol
+          // SQL sin la receta D-9 de leerlo por la trx del llamante) colgaría por SU lectura, no por la del paquete.
+          // La cadena del scope se resuelve ANTES de agotar el pool, y el caso juzga solo la autoridad.
+          const chainOfOrg = await resolveChainFrom(tree)(org)
+          const chainOf = async (scope: ScopeRef) =>
+            scope.type === org.type && scope.uuid === org.uuid ? chainOfOrg : resolveChainFrom(tree)(scope)
+          const authz = managerOver(
+            { writeAuthorityPool: { max: 1 }, scopes: { resolveChain: chainOf, descendantsOf: descendantsFrom(tree) } },
+            typeof driver.withChainResolver === 'function' ? driver.withChainResolver(chainOf) : driver
+          )
+          if (driver.capabilities?.transactionalWrites !== true) {
+            const listening = listenStatements()
+            try {
+              await authz.grant(subject(), 'org-editor', org)
+            } finally {
+              listening.stop()
+              await closeReservesOfPrimary()
+            }
+            const catalog = listening.seen.filter(catalogSql)
+            assert.isFalse(catalog.some((s) => !onReserve(s)), 'el catálogo de la escritura salió por la primaria')
+            return
+          }
+          const tx = harness.transactions ?? lucidContractTransactions()
+          const t = await tx.begin()
+          const origin = db.primaryConnectionName
+          lucidManager().connect(origin)
+          const pool = lucidManager().get(origin).connection.client.client.pool
+          const free = Number(pool.max) - Number(pool.numUsed()) - Number(pool.numPendingAcquires())
+          const taken: unknown[] = await Promise.all(Array.from({ length: Math.max(0, free) }, () => pool.acquire().promise))
+          let released = false
+          const release = () => {
+            if (released) return
+            released = true
+            for (const resource of taken) pool.release(resource)
+          }
+          let pending: Promise<unknown> | null = null
+          try {
+            const started = performance.now()
+            pending = authz.grant(subject(), 'org-editor', org, { transaction: t.client } as any).then(
+              () => 'ok',
+              (error) => error
+            )
+            const outcome: any = await Promise.race([pending, new Promise((resolve) => setTimeout(() => resolve('hung'), 5000))])
+            assert.strictEqual(outcome, 'ok', `con el pool general agotado la escritura no entró: ${outcome === 'hung' ? 'colgada' : `${outcome?.code} ${outcome?.message}`}`)
+            assert.isBelow(performance.now() - started, 5000)
+          } finally {
+            release()
+            await pending
+            await t.rollback()
+            await closeReservesOfPrimary()
+          }
+        })?.timeout(30_000)
+      },
+      whenFalse: () => {
+        test('writeAuthorityPool:false · el driver no la declara y la copia publicada dice false; con la opción encendida hay UN aviso por manager raíz, el catálogo de la escritura sale por la primaria y la barrera por la reserva (en SQLite en memoria: encenderla es 500 sin una sentencia)', async ({
+          assert,
+        }) => {
+          assert.notStrictEqual(driver.capabilities?.writeAuthorityPool, true, 'el harness declara writeAuthorityPool: false y el driver declara true: declara lo observable')
+          assert.strictEqual((await managerOver().capabilities()).writeAuthorityPool, false)
+          if (primaryIsMemory()) return assertMemoryRefuses(assert)
+          const org = await orgUnder(tree, APP_SCOPE)
+          const authz = managerOver({ writeAuthorityPool: { max: 1 }, warnOnOptInSecurity: true, requireWithin: true, requireActor: true })
+          const warnings: string[] = []
+          const previous = console.warn
+          console.warn = (...args: unknown[]) => void warnings.push(args.map(String).join(' '))
+          const listening = listenStatements()
+          try {
+            await authz.grant(subject(), 'org-editor', org, { within: APP_SCOPE, actor: subject() } as any)
+            await authz.driver()
+          } finally {
+            console.warn = previous
+            listening.stop()
+            await closeReservesOfPrimary()
+          }
+          const lane = warnings.filter((w) => w.includes('writeAuthorityPool'))
+          assert.lengthOf(lane, 1, `un aviso por manager raíz: ${JSON.stringify(warnings)}`)
+          assert.include(lane[0], `'${harness.name}'`)
+          const barrier = listening.seen.filter(barrierSql)
+          assert.isAtLeast(barrier.length, 1, 'hubo barrera')
+          assert.isTrue(barrier.every(onReserve), 'la barrera (del manager) sale por la reserva')
+          assert.isFalse(listening.seen.filter(catalogSql).some(onReserve), 'el catálogo de un driver sin la capacidad no toca la reserva')
+        })?.timeout(30_000)
       },
     })
 

@@ -11,6 +11,9 @@
  *    escritura, no toca `#checkedAt` y su foto solo la recibe quien la pidió;
  *  - CA-9(b): K4 y O-6 (`tests/catalog_cache.spec.ts`) siguen valiendo en el carril de escritura.
  * CA-9(c) («apagada» intacta) son los casos de `tests/catalog_cache.spec.ts`, sin tocar.
+ * Desde C5, CA-8 por las ENTRADAS del driver (`withWriteAuthorityPool`: `grant`, `deny` vía `findPermission`, `revoke` vía
+ * `writeCatalog`) y CA-21(b), la cara `false` de la capacidad (aviso una vez por manager raíz, el catálogo de la escritura
+ * por la primaria y la barrera por la reserva).
  *
  * En `:memory:` (pool 1) encender la opción es 500 (CA-15): estos casos se saltan; la pata `:memory:` de la guardia
  * `authority.write-lane` los juzga con una primaria de fichero.
@@ -20,9 +23,15 @@ import db from '@adonisjs/lucid/services/db'
 import { v7 as uuidv7 } from 'uuid'
 import { CatalogCache, WRITE_FRESH_VIEW, WRITE_VIEW, withAuthzCatalogWrite } from '../src/catalog/catalog_cache.js'
 import { writeAuthorityPoolFrom, writeLaneConnection } from '../src/shared/write_authority_pool.js'
+import { DatabaseAuthorizationDriver } from '../src/drivers/database_driver.js'
+import { AuthorizationManager } from '../src/manager.js'
+import { memoryScopeTree, resolveChainFrom } from '../src/testing/main.js'
+import { APP_SCOPE } from '../src/types.js'
+import type { ScopeRef } from '../src/types.js'
 import {
   ENGINE,
   RESERVE_MARK,
+  capturingWarnings,
   closeReserves,
   gatePool,
   observeStatements,
@@ -78,6 +87,45 @@ async function inFlightCell(assert: any, state: 'checking' | 'loading', entry: t
     assert.isAtLeast(seen.statements.filter(reserve).length, 1, `${label}: ni una sentencia por la reserva`)
   } finally {
     release()
+    await general?.promise.catch(() => undefined)
+  }
+}
+
+/**
+ * **CA-8 (nivel driver, C5):** lo mismo que `inFlightCell`, por una ENTRADA de escritura del driver con su vista
+ * `withWriteAuthorityPool` y `{ transaction }` de una trx abierta ANTES del robo (la escritura va por ella).
+ */
+async function driverCell(assert: any, state: 'checking' | 'loading', op: 'grant' | 'deny' | 'revoke') {
+  const cache = new CatalogCache({ timeoutMs: 3000 })
+  const tree = memoryScopeTree()
+  const org: ScopeRef = { type: 'organization', uuid: uuidv7() }
+  await tree.attach(org, APP_SCOPE)
+  const base = new DatabaseAuthorizationDriver({ resolveChain: resolveChainFrom(tree), catalog: cache })
+  const writer = base.withWriteAuthorityPool(lane())
+  const holder = { type: 'users', uuid: uuidv7() }
+  if (op === 'revoke') await base.grant(holder, 'org-editor', org)
+  await cache.view()
+  if (state === 'loading') cache.invalidate()
+  const trx: any = await db.transaction()
+  const release = await stealPool(primaryTarn())
+  let general: ReturnType<typeof track> | null = null
+  try {
+    general = track(cache.view())
+    await sleep(20)
+    const run =
+      op === 'grant'
+        ? writer.grant(holder, 'org-editor', org, { transaction: trx } as any)
+        : op === 'deny'
+          ? writer.deny(holder, 'docs:read', org, { transaction: trx } as any)
+          : writer.revoke(holder, 'org-editor', org, { transaction: trx } as any)
+    const answer = await within(run as Promise<unknown>, 1000)
+    const label = `${op} con #${state} en vuelo`
+    assert.isFalse(answer.hung, `${label}: no respondió en 1 s (el catálogo de la escritura se sumó al carril general)`)
+    assert.isUndefined(answer.error, `${label}: ${answer.error?.code} ${answer.error?.message}`)
+    assert.isFalse(general.settled, `${label}: la promesa general ya no estaba pendiente (el montaje no la dejó en vuelo)`)
+  } finally {
+    release()
+    await trx.rollback().catch(() => undefined)
     await general?.promise.catch(() => undefined)
   }
 }
@@ -209,6 +257,60 @@ test.group(`E3b · el catálogo por carril (${ENGINE})`, (group) => {
     assert.equal(catalogReads(loading.filter((s) => !reserve(s)).map((s) => s.sql)), 3, 'una carga general')
     assert.equal(catalogReads(loading.filter(reserve).map((s) => s.sql)), 3, 'y la del carril de escritura, por la reserva')
     assert.equal(versionReads(loading.filter(reserve).map((s) => s.sql)), 1, 'que lee su propia versión')
+  }).skip(skipMemory, MEMORY_WHY)
+
+  test('CA-8 (driver) · C2.1/C2.2: grant { transaction } por la vista withWriteAuthorityPool con #checking o #loading del carril general en vuelo y el pool general agotado: entra en < 1 s', async ({ assert }) => {
+    await driverCell(assert, 'checking', 'grant')
+    await driverCell(assert, 'loading', 'grant')
+  }).skip(skipMemory, MEMORY_WHY)
+
+  test('CA-8 (driver) · C2.3: deny { transaction } (findPermission) por la vista con #checking o #loading en vuelo: entra en < 1 s', async ({ assert }) => {
+    await driverCell(assert, 'checking', 'deny')
+    await driverCell(assert, 'loading', 'deny')
+  }).skip(skipMemory, MEMORY_WHY)
+
+  test('CA-8 (driver) · C2.4: revoke { transaction } (el catálogo en fresco) por la vista con #loading en vuelo: entra en < 1 s', async ({ assert }) => {
+    await driverCell(assert, 'loading', 'revoke')
+  }).skip(skipMemory, MEMORY_WHY)
+
+  test('CA-21(b) · cara false: un driver database que declara writeAuthorityPool: false y la opción encendida ⇒ UN aviso por manager raíz (nombra el driver y la opción; warnOnOptInSecurity: false lo calla), el catálogo de un grant por la primaria y la barrera por la reserva', async ({ assert }) => {
+    const tree = memoryScopeTree()
+    const org: ScopeRef = { type: 'organization', uuid: uuidv7() }
+    await tree.attach(org, APP_SCOPE)
+    const withoutCapability = () => {
+      const base = new DatabaseAuthorizationDriver({ resolveChain: resolveChainFrom(tree) })
+      const view = Object.create(base)
+      Object.defineProperty(view, 'capabilities', { value: Object.freeze({ ...base.capabilities, writeAuthorityPool: false }), enumerable: false })
+      return view
+    }
+    const managerWith = (warn: boolean) =>
+      new AuthorizationManager({
+        default: 'database',
+        drivers: { database: withoutCapability },
+        holderTypes: { users: 'user' },
+        scopes: { resolveChain: resolveChainFrom(tree) },
+        warnOnOptInSecurity: warn,
+        writeAuthorityPool: POOL,
+      } as any)
+    const manager = managerWith(true)
+    const seen = observeStatements()
+    const { warnings } = await capturingWarnings(async () => {
+      await manager.grant({ type: 'users', uuid: uuidv7() }, 'org-editor', org)
+      await manager.grant({ type: 'users', uuid: uuidv7() }, 'org-editor', org)
+      await manager.forRequest().authorize({ type: 'users', uuid: uuidv7() }, 'docs:read', org)
+    })
+    seen.stop()
+    const lane = warnings.filter((w) => w.includes('writeAuthorityPool'))
+    assert.lengthOf(lane, 1, `un aviso por manager raíz: ${JSON.stringify(warnings)}`)
+    assert.include(lane[0], "'database'")
+    const catalog = seen.statements.filter((s) => /from\s+[`"]?authz_(permissions|roles|role_permissions)[`"]?/i.test(s.sql))
+    assert.isAtLeast(catalog.length, 3, 'hubo carga del catálogo')
+    assert.isFalse(catalog.some(reserve), `el catálogo de la escritura salió por la reserva: ${JSON.stringify(catalog.filter(reserve))}`)
+    const barrier = seen.statements.filter((s) => /freeze_reason/.test(s.sql))
+    assert.isAtLeast(barrier.length, 1)
+    assert.isTrue(barrier.every(reserve), 'la barrera, por la reserva')
+    const quiet = await capturingWarnings(() => managerWith(false).grant({ type: 'users', uuid: uuidv7() }, 'org-editor', org))
+    assert.isEmpty(quiet.warnings.filter((w) => w.includes('writeAuthorityPool')), 'warnOnOptInSecurity: false lo calla')
   }).skip(skipMemory, MEMORY_WHY)
 
   test('el carril de escritura lee por la reserva derivada de la primaria actual (nunca por el knex de la primaria)', async ({ assert }) => {

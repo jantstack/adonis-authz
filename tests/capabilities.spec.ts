@@ -56,6 +56,8 @@ const ROLE_KEYS: Array<keyof AuthorizationDriverCapabilities> = [
   'experimental',
   // Rotación 2 · cierre 3 (regla D15, L12): opcional, normalizada a `false`; `database` declara `true`, `openfga` nada.
   'snapshotDecisions',
+  // E3b · 2.5.3 (regla D15; firma A-2): opcional, normalizada a `false`; `database` declara `true`, `openfga` nada.
+  'writeAuthorityPool',
 ]
 /** Las del puerto de RELACIONES (`RelationsDriverCapabilities`). */
 const RELATION_KEYS: Array<keyof RelationsDriverCapabilities> = [
