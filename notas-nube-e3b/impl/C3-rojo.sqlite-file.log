@@ -1,0 +1,503 @@
+[suite] motor SQL: sqlite-file (/tmp/authz-sqlite-F6YuQM/authz.sqlite)
+●●✖●✖●✖●✔✖✖✖✖✖✔✔✔✔✔✔✔✔✔✔✔✔✔authz: writeAuthorityPool con dos tamaños de reserva para la misma conexión 'primary' (2:800 y 2:4000; max:acquireTimeoutMs): son 2 conexiones más. Usa la misma opción en todos los managers para compartir una sola reserva.
+✔✖✔●✔✖✔✔✖✖●●✖✖●[suite] base destruida: /tmp/authz-sqlite-F6YuQM/authz.sqlite
+
+ ERRORS 
+
+❯ E3b · ráfagas con writeAuthorityPool (sqlite-file) / CA-1s · grant {transaction} en sqlite-file: N = pool.max ∈ {2, 5} trx retienen su conexión sin leer; las N escrituras EN SERIE entran (ninguna freeze.read vencida)
+
+- Expected  - 1
++ Received  + 1
+
+- true
++ false
+
+[31mℹ AssertionError: grant · sqlite-file · N = pool.max = 2, en serie: ["E_AUTHZ_BACKEND_TIMEOUT/@1001","ok@2"]: expected false to be true[39m
+
+ ⁃ at Assert.isTrue [33m(node_modules/@japa/assert/build/index.js:117:19)[39m
+ ⁃ at assertSerialEnters [33m(tests/write_authority_burst.spec.ts:156:10)[39m
+
+   [2m151[22m [2m┃[22m    [35msetPrimaryPool[0m(n)
+   [2m152[22m [2m┃[22m    [31mconst[0m r [34m=[0m [31mawait[0m [35mrig[0m(op[34m,[0m [32m'mem'[0m[34m,[0m { catalog[34m:[0m [32m'every'[0m })
+   [2m153[22m [2m┃[22m    [31mawait[0m r[34m.[0m[35mwarm[0m()
+   [2m154[22m [2m┃[22m    [31mawait[0m [35mdrained[0m()
+   [2m155[22m [2m┃[22m    [31mconst[0m outcomes [34m=[0m [31mawait[0m [35mburstSerial[0m(n[34m,[0m (trx) [31m=>[0m r[34m.[0m[35mrun[0m(trx))
+ [41m❯ 156 ┃    assert.isTrue(outcomes.every((o) => o.ok), `${op} · sqlite-file · N = pool.max = ${n}, en serie: ${summary(outcomes)}`)[49m
+   [2m157[22m [2m┃[22m  }
+   [2m158[22m [2m┃[22m  
+   [2m159[22m [2m┃[22m  test[34m.[0m[35mgroup[0m([32m`E3b · ráfagas con writeAuthorityPool ([0m[31m${[0m[33mENGINE[0m[31m}[0m[32m)`[0m[34m,[0m (group) [31m=>[0m {
+   [2m160[22m [2m┃[22m    group[34m.[0meach[34m.[0m[35msetup[0m([31masync[0m () [31m=>[0m {
+   [2m161[22m [2m┃[22m      [31mawait[0m [35mresetAuthority[0m()
+
+ ⁃ at async Object.executor [33m(tests/write_authority_burst.spec.ts:184:31)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[1/14]─
+
+❯ E3b · ráfagas con writeAuthorityPool (sqlite-file) / CA-2s · relate {transaction} en sqlite-file: N = pool.max ∈ {2, 5}, en serie: entran las N
+
+- Expected  - 1
++ Received  + 1
+
+- true
++ false
+
+[31mℹ AssertionError: relate · sqlite-file · N = pool.max = 2, en serie: ["E_AUTHZ_BACKEND_TIMEOUT/@1001","ok@4"]: expected false to be true[39m
+
+ ⁃ at Assert.isTrue [33m(node_modules/@japa/assert/build/index.js:117:19)[39m
+ ⁃ at assertSerialEnters [33m(tests/write_authority_burst.spec.ts:156:10)[39m
+
+   [2m151[22m [2m┃[22m    [35msetPrimaryPool[0m(n)
+   [2m152[22m [2m┃[22m    [31mconst[0m r [34m=[0m [31mawait[0m [35mrig[0m(op[34m,[0m [32m'mem'[0m[34m,[0m { catalog[34m:[0m [32m'every'[0m })
+   [2m153[22m [2m┃[22m    [31mawait[0m r[34m.[0m[35mwarm[0m()
+   [2m154[22m [2m┃[22m    [31mawait[0m [35mdrained[0m()
+   [2m155[22m [2m┃[22m    [31mconst[0m outcomes [34m=[0m [31mawait[0m [35mburstSerial[0m(n[34m,[0m (trx) [31m=>[0m r[34m.[0m[35mrun[0m(trx))
+ [41m❯ 156 ┃    assert.isTrue(outcomes.every((o) => o.ok), `${op} · sqlite-file · N = pool.max = ${n}, en serie: ${summary(outcomes)}`)[49m
+   [2m157[22m [2m┃[22m  }
+   [2m158[22m [2m┃[22m  
+   [2m159[22m [2m┃[22m  test[34m.[0m[35mgroup[0m([32m`E3b · ráfagas con writeAuthorityPool ([0m[31m${[0m[33mENGINE[0m[31m}[0m[32m)`[0m[34m,[0m (group) [31m=>[0m {
+   [2m160[22m [2m┃[22m    group[34m.[0meach[34m.[0m[35msetup[0m([31masync[0m () [31m=>[0m {
+   [2m161[22m [2m┃[22m      [31mawait[0m [35mresetAuthority[0m()
+
+ ⁃ at async Object.executor [33m(tests/write_authority_burst.spec.ts:198:31)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[2/14]─
+
+❯ E3b · ráfagas con writeAuthorityPool (sqlite-file) / CA-3s · scopes.attached {transaction} en sqlite-file: N = pool.max ∈ {2, 5}, en serie: entran las N
+
+- Expected  - 1
++ Received  + 1
+
+- true
++ false
+
+[31mℹ AssertionError: attached · sqlite-file · N = pool.max = 2, en serie: ["E_AUTHZ_BACKEND_TIMEOUT/@1001","ok@3"]: expected false to be true[39m
+
+ ⁃ at Assert.isTrue [33m(node_modules/@japa/assert/build/index.js:117:19)[39m
+ ⁃ at assertSerialEnters [33m(tests/write_authority_burst.spec.ts:156:10)[39m
+
+   [2m151[22m [2m┃[22m    [35msetPrimaryPool[0m(n)
+   [2m152[22m [2m┃[22m    [31mconst[0m r [34m=[0m [31mawait[0m [35mrig[0m(op[34m,[0m [32m'mem'[0m[34m,[0m { catalog[34m:[0m [32m'every'[0m })
+   [2m153[22m [2m┃[22m    [31mawait[0m r[34m.[0m[35mwarm[0m()
+   [2m154[22m [2m┃[22m    [31mawait[0m [35mdrained[0m()
+   [2m155[22m [2m┃[22m    [31mconst[0m outcomes [34m=[0m [31mawait[0m [35mburstSerial[0m(n[34m,[0m (trx) [31m=>[0m r[34m.[0m[35mrun[0m(trx))
+ [41m❯ 156 ┃    assert.isTrue(outcomes.every((o) => o.ok), `${op} · sqlite-file · N = pool.max = ${n}, en serie: ${summary(outcomes)}`)[49m
+   [2m157[22m [2m┃[22m  }
+   [2m158[22m [2m┃[22m  
+   [2m159[22m [2m┃[22m  test[34m.[0m[35mgroup[0m([32m`E3b · ráfagas con writeAuthorityPool ([0m[31m${[0m[33mENGINE[0m[31m}[0m[32m)`[0m[34m,[0m (group) [31m=>[0m {
+   [2m160[22m [2m┃[22m    group[34m.[0meach[34m.[0m[35msetup[0m([31masync[0m () [31m=>[0m {
+   [2m161[22m [2m┃[22m      [31mawait[0m [35mresetAuthority[0m()
+
+ ⁃ at async Object.executor [33m(tests/write_authority_burst.spec.ts:212:31)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[3/14]─
+
+❯ E3b · ráfagas con writeAuthorityPool (sqlite-file) / CA-6 · lease de 600 ms con el pool general agotado 1,5 s: la renovación va por la reserva (UPDATE en su knex), el freeze no se pierde y la escritura siguiente es 503 E_AUTHZ_FROZEN
+
+- Expected  - 1
++ Received  + 1
+
+- 1
++ 0
+
+[31mℹ AssertionError: la renovación tiene que ir por la reserva: []: expected +0 to be at least 1[39m
+
+ ⁃ at Assert.isAtLeast [33m(node_modules/@japa/assert/build/index.js:101:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_burst.spec.ts:321:16)[39m
+
+   [2m316[22m [2m┃[22m          [35mrelease[0m()
+   [2m317[22m [2m┃[22m        }
+   [2m318[22m [2m┃[22m        seen[34m.[0m[35mstop[0m()
+   [2m319[22m [2m┃[22m        [31mtry[0m {
+   [2m320[22m [2m┃[22m          [31mconst[0m renewals [34m=[0m seen[34m.[0mstatements[34m.[0m[35mfilter[0m((s) [31m=>[0m s[34m.[0mconnection[34m.[0m[35mincludes[0m([32m'~authz-write-authority~'[0m) [34m&&[0m [34m/[0m[31m^[0m[34mupdate/[0m[31mi[0m[34m[0m[34m.[0m[35mtest[0m(s[34m.[0msql))
+ [41m❯ 321 ┃          assert.isAtLeast(renewals.length, 1, `la renovación tiene que ir por la reserva: ${JSON.stringify(reserveNames())}`)[49m
+   [2m322[22m [2m┃[22m          [31mconst[0m status [34m=[0m [31mawait[0m holder[34m.[0m[35mfreezeStatus[0m()
+   [2m323[22m [2m┃[22m          assert[34m.[0m[35misNotNull[0m(status[34m,[0m [32m'el freeze sigue vivo (no caducó con el pool general agotado)'[0m)
+   [2m324[22m [2m┃[22m          assert[34m.[0m[35mequal[0m(status[34m!.[0mfence[34m,[0m token[34m.[0mfence)
+   [2m325[22m [2m┃[22m          [31mlet[0m caught[34m: any[0m [34m=[0m [33mnull[0m
+   [2m326[22m [2m┃[22m          [31mtry[0m {
+
+[2m ⁃ at [3mrunNextTicks[23m ([3mnode:internal/process/task_queues:65:5[23m)[22m
+[2m ⁃ at [3mprocess.processTimers[23m ([3mnode:internal/timers:615:9[23m)[22m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+[4/14]─
+
+❯ E3b · ráfagas con writeAuthorityPool (sqlite-file) / CA-20(a) · la reserva retenida entera, freezeTimeoutMs 1000 y acquireTimeoutMs por defecto (800): la escritura es 503 E_AUTHZ_BACKEND_TIMEOUT freeze.read entre 750 y 1200 ms, y la cola de la reserva vuelve a 0 en menos de acquireTimeoutMs + 200 ms
+
+  Comparing two different types of values. Expected string but received undefined.
+
+[31mℹ AssertionError: undefined: expected undefined to equal 'E_AUTHZ_BACKEND_TIMEOUT'[39m
+
+ ⁃ at Assert.equal [33m(node_modules/@japa/assert/build/index.js:69:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_burst.spec.ts:371:14)[39m
+
+   [2m366[22m [2m┃[22m          [31mawait[0m manager[34m.[0m[35mgrant[0m({ [31mtype[0m[34m:[0m [32m'users'[0m[34m,[0m uuid[34m:[0m [35muuidv7[0m() }[34m,[0m [32m'org-editor'[0m[34m,[0m org)
+   [2m367[22m [2m┃[22m        } [31mcatch[0m (e) {
+   [2m368[22m [2m┃[22m          error [34m=[0m e
+   [2m369[22m [2m┃[22m        }
+   [2m370[22m [2m┃[22m        elapsed [34m=[0m performance[34m.[0m[35mnow[0m() [34m-[0m started
+ [41m❯ 371 ┃        assert.equal(error?.code, 'E_AUTHZ_BACKEND_TIMEOUT', String(error?.message))[49m
+   [2m372[22m [2m┃[22m        assert[34m.[0m[35mequal[0m(error[34m?.[0moperation[34m,[0m [32m'freeze.read'[0m)
+   [2m373[22m [2m┃[22m        assert[34m.[0m[35misAtLeast[0m(elapsed[34m,[0m [33m750[0m)
+   [2m374[22m [2m┃[22m        assert[34m.[0m[35misAtMost[0m(elapsed[34m,[0m [33m1200[0m)
+   [2m375[22m [2m┃[22m        [31mconst[0m deadline [34m=[0m performance[34m.[0m[35mnow[0m() [34m+[0m [33m800[0m [34m+[0m [33m200[0m
+   [2m376[22m [2m┃[22m        [31mwhile[0m (tarn[34m.[0m[35mnumPendingAcquires[0m() [34m>[0m [33m0[0m [34m&&[0m performance[34m.[0m[35mnow[0m() [34m<[0m deadline) [31mawait[0m [35msleep[0m([33m20[0m)
+
+[2m ⁃ at [3mrunNextTicks[23m ([3mnode:internal/process/task_queues:65:5[23m)[22m
+[2m ⁃ at [3mprocess.processTimers[23m ([3mnode:internal/timers:615:9[23m)[22m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+[5/14]─
+
+❯ E3b · ráfagas con writeAuthorityPool (sqlite-file) / CA-22 (barrera) · manager de roles con el driver openfga (cliente en memoria) y la opción encendida, sin hook onWrite: la barrera de un revoke sale por la reserva y ninguna sentencia de catálogo sale por ella
+
+- Expected  - 1
++ Received  + 1
+
+- true
++ false
+
+[31mℹ AssertionError: la barrera, por la reserva: [{"connection":"primary","trx":false,"sql":"select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"}]: expected false to be true[39m
+
+ ⁃ at Assert.isTrue [33m(node_modules/@japa/assert/build/index.js:117:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_burst.spec.ts:416:12)[39m
+
+   [2m411[22m [2m┃[22m      [31mawait[0m manager[34m.[0m[35mrevoke[0m({ [31mtype[0m[34m:[0m [32m'users'[0m[34m,[0m uuid[34m:[0m [35muuidv7[0m() }[34m,[0m [32m'org-editor'[0m[34m,[0m org)[34m.[0m[31mcatch[0m(() [31m=>[0m [33mundefined[0m)
+   [2m412[22m [2m┃[22m      seen[34m.[0m[35mstop[0m()
+   [2m413[22m [2m┃[22m      [31mconst[0m reserve [34m=[0m (s[34m:[0m { connection[34m: string[0m }) [31m=>[0m s[34m.[0mconnection[34m.[0m[35mincludes[0m([32m'~authz-write-authority~'[0m)
+   [2m414[22m [2m┃[22m      [31mconst[0m barrier [34m=[0m seen[34m.[0mstatements[34m.[0m[35mfilter[0m((s) [31m=>[0m [34m/[0m[31m^[0m[34mselect/[0m[31mi[0m[34m[0m[34m.[0m[35mtest[0m(s[34m.[0msql) [34m&&[0m [34m/freeze_reason/[0m[34m.[0m[35mtest[0m(s[34m.[0msql))
+   [2m415[22m [2m┃[22m      assert[34m.[0m[35misAtLeast[0m(barrier[34m.[0mlength[34m,[0m [33m1[0m[34m,[0m [32m'hubo barrera'[0m)
+ [41m❯ 416 ┃      assert.isTrue(barrier.every(reserve), `la barrera, por la reserva: ${JSON.stringify(barrier)}`)[49m
+   [2m417[22m [2m┃[22m      [31mconst[0m catalogOnReserve [34m=[0m seen[34m.[0mstatements[34m.[0m[35mfilter[0m((s) [31m=>[0m [35mreserve[0m(s) [34m&&[0m [34m!/[0mfreeze_reason[34m/.[0m[35mtest[0m(s[34m.[0msql))
+   [2m418[22m [2m┃[22m      assert[34m.[0m[35mdeepEqual[0m(catalogOnReserve[34m,[0m [][34m,[0m [32m'ninguna sentencia de catálogo de openfga por la reserva'[0m)
+   [2m419[22m [2m┃[22m    })[34m.[0m[35mskip[0m([33mENGINE[0m [34m===[0m [32m'sqlite'[0m[34m,[0m [32m'pool 1: la opción da 500 (CA-15)'[0m)
+   [2m420[22m [2m┃[22m  
+   [2m421[22m [2m┃[22m    [90m/* ── CA-14 · la reserva no retiene y pide: batería con max: 1 y el pool general agotado ── */[0m
+
+[2m ⁃ at [3mrunNextTicks[23m ([3mnode:internal/process/task_queues:65:5[23m)[22m
+[2m ⁃ at [3mprocess.processTimers[23m ([3mnode:internal/timers:615:9[23m)[22m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+[6/14]─
+
+❯ E3b · ráfagas con writeAuthorityPool (sqlite-file) / CA-14 · roles (grant, revoke, deny, removeDeny) con { transaction }, reserva max: 1, pool general agotado, catálogo 'always' en frío, hook onWrite y requireWithin: cada una se cumple en < 2 s
+
+- Expected  - 1
++ Received  + 6
+
+- Array []
++ Array [
++   "grant: E_AUTHZ_BACKEND_TIMEOUT  @1002 ms",
++   "revoke: E_AUTHZ_BACKEND_TIMEOUT  @1001 ms",
++   "deny: E_AUTHZ_BACKEND_TIMEOUT  @1001 ms",
++   "removeDeny: E_AUTHZ_BACKEND_TIMEOUT  @1001 ms",
++ ]
+
+[31mℹ AssertionError: cada operación con { transaction } se cumple en menos de 2 s con la reserva max: 1 y el pool general agotado: expected [ …(4) ] to deeply equal [][39m
+
+ ⁃ at Assert.deepEqual [33m(node_modules/@japa/assert/build/index.js:85:19)[39m
+ ⁃ at battery [33m(tests/write_authority_burst.spec.ts:499:12)[39m
+
+   [2m494[22m [2m┃[22m        } [31mfinally[0m {
+   [2m495[22m [2m┃[22m          [31mawait[0m [33mPromise[0m[34m.[0m[35mall[0m(trxs[34m.[0m[35mmap[0m((t) [31m=>[0m t[34m.[0m[35mrollback[0m()[34m.[0m[31mcatch[0m(() [31m=>[0m [33mundefined[0m)))
+   [2m496[22m [2m┃[22m          [31mawait[0m [35mdrained[0m()
+   [2m497[22m [2m┃[22m        }
+   [2m498[22m [2m┃[22m      }
+ [41m❯ 499 ┃      assert.deepEqual(failures, [], 'cada operación con { transaction } se cumple en menos de 2 s con la reserva max: 1 y el pool general agotado')[49m
+   [2m500[22m [2m┃[22m    }
+   [2m501[22m [2m┃[22m  
+   [2m502[22m [2m┃[22m    [35muntilCured[0m(
+   [2m503[22m [2m┃[22m      [35mtest[0m([32m"CA-14 · roles (grant, revoke, deny, removeDeny) con { transaction }, reserva max: 1, pool general agotado, catálogo 'always' en frío, hook onWrite y requireWithin: cada una se cumple en < 2 s"[0m[34m,[0m [31masync[0m ({ assert }) [31m=>[0m {
+   [2m504[22m [2m┃[22m        [31mawait[0m [35mbattery[0m(assert[34m,[0m [32m'roles'[0m)
+
+ ⁃ at async Object.executor [33m(tests/write_authority_burst.spec.ts:504:7)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[7/14]─
+
+❯ E3b · ráfagas con writeAuthorityPool (sqlite-file) / CA-14 · relaciones (relate, unrelate, deny, removeDeny) y scopes.* (attached, moved, detached) con { transaction }, reserva max: 1, pool general agotado, hook onWrite y requireWithin: cada una se cumple en < 2 s
+
+- Expected  - 1
++ Received  + 9
+
+- Array []
++ Array [
++   "relate: E_AUTHZ_BACKEND_TIMEOUT  @1001 ms",
++   "unrelate: E_AUTHZ_BACKEND_TIMEOUT  @1002 ms",
++   "relations.deny: E_AUTHZ_BACKEND_TIMEOUT  @1001 ms",
++   "relations.removeDeny: E_AUTHZ_BACKEND_TIMEOUT  @1000 ms",
++   "scopes.attached: E_AUTHZ_BACKEND_TIMEOUT  @1000 ms",
++   "scopes.moved: E_AUTHZ_BACKEND_TIMEOUT  @1001 ms",
++   "scopes.detached: E_AUTHZ_BACKEND_TIMEOUT  @1001 ms",
++ ]
+
+[31mℹ AssertionError: cada operación con { transaction } se cumple en menos de 2 s con la reserva max: 1 y el pool general agotado: expected [ …(7) ] to deeply equal [][39m
+
+ ⁃ at Assert.deepEqual [33m(node_modules/@japa/assert/build/index.js:85:19)[39m
+ ⁃ at battery [33m(tests/write_authority_burst.spec.ts:499:12)[39m
+
+   [2m494[22m [2m┃[22m        } [31mfinally[0m {
+   [2m495[22m [2m┃[22m          [31mawait[0m [33mPromise[0m[34m.[0m[35mall[0m(trxs[34m.[0m[35mmap[0m((t) [31m=>[0m t[34m.[0m[35mrollback[0m()[34m.[0m[31mcatch[0m(() [31m=>[0m [33mundefined[0m)))
+   [2m496[22m [2m┃[22m          [31mawait[0m [35mdrained[0m()
+   [2m497[22m [2m┃[22m        }
+   [2m498[22m [2m┃[22m      }
+ [41m❯ 499 ┃      assert.deepEqual(failures, [], 'cada operación con { transaction } se cumple en menos de 2 s con la reserva max: 1 y el pool general agotado')[49m
+   [2m500[22m [2m┃[22m    }
+   [2m501[22m [2m┃[22m  
+   [2m502[22m [2m┃[22m    [35muntilCured[0m(
+   [2m503[22m [2m┃[22m      [35mtest[0m([32m"CA-14 · roles (grant, revoke, deny, removeDeny) con { transaction }, reserva max: 1, pool general agotado, catálogo 'always' en frío, hook onWrite y requireWithin: cada una se cumple en < 2 s"[0m[34m,[0m [31masync[0m ({ assert }) [31m=>[0m {
+   [2m504[22m [2m┃[22m        [31mawait[0m [35mbattery[0m(assert[34m,[0m [32m'roles'[0m)
+
+ ⁃ at async Object.executor [33m(tests/write_authority_burst.spec.ts:512:7)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[8/14]─
+
+❯ E3b · C3 · la barrera del freeze y su lease por la reserva / CA-7(a) · unas opciones de escritura con «lane» o «writeAuthorityPool» de más no cambian el knex de la barrera: sigue siendo la reserva del manager
+
+- Expected  - 1
++ Received  + 1
+
+- true
++ false
+
+[31mℹ AssertionError: la barrera, por la reserva del manager (primary~authz-write-authority~11): [{"connection":"primary","trx":false,"sql":"select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"},{"connection":"primary","trx":false,"sql":"select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"}]: expected false to be true[39m
+
+ ⁃ at Assert.isTrue [33m(node_modules/@japa/assert/build/index.js:117:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:482:12)[39m
+
+   [2m477[22m [2m┃[22m        [31mawait[0m trx[34m.[0m[35mrollback[0m()
+   [2m478[22m [2m┃[22m        seen[34m.[0m[35mstop[0m()
+   [2m479[22m [2m┃[22m      }
+   [2m480[22m [2m┃[22m      [31mconst[0m reads [34m=[0m [35mfreezeReads[0m(seen[34m.[0mstatements)
+   [2m481[22m [2m┃[22m      assert[34m.[0m[35mlengthOf[0m(reads[34m,[0m [33m2[0m[34m,[0m [32m`una barrera por escritura: [0m[31m${[0m[33mJSON[0m[34m.[0m[35mstringify[0m(reads)[31m}[0m[32m`[0m)
+ [41m❯ 482 ┃      assert.isTrue(reads.every((s) => s.connection === mine), `la barrera, por la reserva del manager (${mine}): ${JSON.stringify(reads)}`)[49m
+   [2m483[22m [2m┃[22m      assert[34m.[0m[35misFalse[0m([35mreserveNames[0m()[34m.[0m[35msome[0m((n) [31m=>[0m (db [31mas[0m any)[34m.[0mmanager[34m.[0m[31mget[0m(n)[34m?.[0mconfig[34m?.[0mpool[34m?.[0mmax [34m===[0m [33m7[0m)[34m,[0m [32m'el carril de las opciones no se derivó'[0m)
+   [2m484[22m [2m┃[22m      [31mvoid[0m foreign
+   [2m485[22m [2m┃[22m    })[34m.[0m[35mskip[0m([33mENGINE[0m [34m===[0m [32m'sqlite'[0m[34m,[0m [32m'pool 1: la opción da 500 (CA-15)'[0m)
+   [2m486[22m [2m┃[22m  
+   [2m487[22m [2m┃[22m    [35mtest[0m([32m'CA-7(b, c) · ni index.ts ni los exports del paquete sacan el carril (WriteAuthorityPool, writeLaneConnection, el módulo); el tipo público de la opción es { max: number; acquireTimeoutMs?: number }'[0m[34m,[0m [31masync[0m ({ assert }) [31m=>[0m {
+
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+ ⁃ at async Runner$1.exec [33m(node_modules/@japa/core/build/index.js:427:4)[39m
+[9/14]─
+
+❯ E3b · C3 · la barrera del freeze y su lease por la reserva / CA-10(c) · cambiar db.primaryConnectionName a otra conexión (una base congelada): la barrera sale por una reserva del NUEVO origen
+
+- Expected  - 1
++ Received  + 1
+
+- true
++ false
+
+[31mℹ AssertionError: [{"connection":"e3b_own_998c6d6e","trx":false,"sql":"select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"}]: expected false to be true[39m
+
+ ⁃ at Assert.isTrue [33m(node_modules/@japa/assert/build/index.js:117:19)[39m
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:561:16)[39m
+
+   [2m556[22m [2m┃[22m          [31mconst[0m error [34m=[0m [31mawait[0m [35mcaught[0m(() [31m=>[0m roles[34m.[0m[35mgrant[0m())
+   [2m557[22m [2m┃[22m          seen[34m.[0m[35mstop[0m()
+   [2m558[22m [2m┃[22m          assert[34m.[0m[35mequal[0m(error[34m?.[0mcode[34m,[0m [32m'E_AUTHZ_FROZEN'[0m[34m,[0m [33mString[0m(error[34m?.[0mmessage))
+   [2m559[22m [2m┃[22m          [31mconst[0m reads [34m=[0m [35mfreezeReads[0m(seen[34m.[0mstatements)
+   [2m560[22m [2m┃[22m          assert[34m.[0m[35misAtLeast[0m(reads[34m.[0mlength[34m,[0m [33m1[0m)
+ [41m❯ 561 ┃          assert.isTrue(reads.every((s) => s.connection.startsWith(`${origin}${RESERVE_MARK}`)), JSON.stringify(reads))[49m
+   [2m562[22m [2m┃[22m        })
+   [2m563[22m [2m┃[22m      } [31mfinally[0m {
+   [2m564[22m [2m┃[22m        [31mawait[0m scratch[34m.[0m[35mdrop[0m()
+   [2m565[22m [2m┃[22m      }
+   [2m566[22m [2m┃[22m    })[34m.[0m[35mskip[0m([33mENGINE[0m [34m===[0m [32m'sqlite'[0m[34m,[0m [32m'pool 1: la opción da 500 (CA-15)'[0m)
+
+ ⁃ at async withOwnPrimary [33m(tests/helpers/write_authority.ts:118:12)[39m
+ ⁃ at async Object.executor [33m(tests/write_authority_pool.spec.ts:554:7)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+[10/14]─
+
+❯ E3b · C3 · la barrera del freeze y su lease por la reserva / CA-11 · con el origen soltado, la barrera de roles, la de relaciones y freezeStatus son 500 E_AUTHZ_CONFIG que nombra el origen y la opción, con CERO sentencias (nunca 503)
+
+- Expected  - 1
++ Received  + 1
+
+- E_AUTHZ_CONFIG
++ E_AUTHZ_BACKEND_UNAVAILABLE
+
+[31mℹ AssertionError: grant: E_AUTHZ_BACKEND_UNAVAILABLE El backend de autorización 'database' no respondió (freeze.read): expected 'E_AUTHZ_BACKEND_UNAVAILABLE' to equal 'E_AUTHZ_CONFIG'[39m
+
+ ⁃ at Assert.equal [33m(node_modules/@japa/assert/build/index.js:69:19)[39m
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:620:16)[39m
+
+   [2m615[22m [2m┃[22m          [[32m'grant'[0m[34m,[0m () [31m=>[0m roles[34m.[0m[35mgrant[0m()][34m,[0m
+   [2m616[22m [2m┃[22m          [[32m'relate'[0m[34m,[0m () [31m=>[0m relations[34m.[0m[35mrelate[0m()][34m,[0m
+   [2m617[22m [2m┃[22m          [[32m'freezeStatus'[0m[34m,[0m () [31m=>[0m roles[34m.[0mmanager[34m.[0m[35mfreezeStatus[0m()][34m,[0m
+   [2m618[22m [2m┃[22m        ] [31mas[0m [31mconst[0m) {
+   [2m619[22m [2m┃[22m          [31mconst[0m error [34m=[0m [31mawait[0m [35mcaught[0m(run)
+ [41m❯ 620 ┃          assert.equal(error?.code, 'E_AUTHZ_CONFIG', `${label}: ${error?.code} ${error?.message}`)[49m
+   [2m621[22m [2m┃[22m          assert[34m.[0m[35mequal[0m(error[34m?.[0mstatus[34m,[0m [33m500[0m[34m,[0m label)
+   [2m622[22m [2m┃[22m          assert[34m.[0m[35minclude[0m(error[34m.[0mmessage[34m,[0m [32m`'[0m[31m${[0morigin[31m}[0m[32m'`[0m[34m,[0m label)
+   [2m623[22m [2m┃[22m          assert[34m.[0m[35minclude[0m(error[34m.[0mmessage[34m,[0m [32m'writeAuthorityPool'[0m[34m,[0m label)
+   [2m624[22m [2m┃[22m        }
+   [2m625[22m [2m┃[22m        seen[34m.[0m[35mstop[0m()
+
+ ⁃ at async withOwnPrimary [33m(tests/helpers/write_authority.ts:118:12)[39m
+ ⁃ at async withFilePrimary [33m(tests/helpers/write_authority.ts:144:12)[39m
+ ⁃ at async Object.executor [33m(tests/write_authority_pool.spec.ts:609:5)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+[11/14]─
+
+❯ E3b · C3 · la barrera del freeze y su lease por la reserva / CA-12 · D-13 en negativo: relaciones y outbox en una conexión X distinta de la primaria; con la opción no hay reserva de X, ninguna versión del catálogo sale por X y la barrera sale por la reserva de la primaria
+
+- Expected  - 1
++ Received  + 1
+
+- true
++ false
+
+[31mℹ AssertionError: [{"connection":"primary","trx":false,"sql":"select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"},{"connection":"primary","trx":false,"sql":"select `freeze_reason`, `freeze_holder`, `freeze_until_ms`, `freeze_fence` from `authz_catalog_version` where `id` = ?"}]: expected false to be true[39m
+
+ ⁃ at Assert.isTrue [33m(node_modules/@japa/assert/build/index.js:117:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:663:14)[39m
+
+   [2m658[22m [2m┃[22m        seen[34m.[0m[35mstop[0m()
+   [2m659[22m [2m┃[22m        assert[34m.[0m[35mdeepEqual[0m([35mreserveNames[0m()[34m.[0m[35mfilter[0m((n) [31m=>[0m n[34m.[0m[35mstartsWith[0m([32m`[0m[31m${[0mx[31m}[0m[32m[0m[31m${[0m[33mRESERVE_MARK[0m[31m}[0m[32m`[0m))[34m,[0m [][34m,[0m [32m'ninguna reserva de X'[0m)
+   [2m660[22m [2m┃[22m        assert[34m.[0m[35mdeepEqual[0m(seen[34m.[0m[35mon[0m(x)[34m.[0m[35mfilter[0m((s) [31m=>[0m [34m/authz_catalog_version/[0m[34m.[0m[35mtest[0m(s[34m.[0msql))[34m,[0m [][34m,[0m [32m'ninguna versión del catálogo ni fila del freeze por X'[0m)
+   [2m661[22m [2m┃[22m        [31mconst[0m reads [34m=[0m [35mfreezeReads[0m(seen[34m.[0mstatements)
+   [2m662[22m [2m┃[22m        assert[34m.[0m[35mlengthOf[0m(reads[34m,[0m [33m2[0m)
+ [41m❯ 663 ┃        assert.isTrue(reads.every((s) => s.connection.startsWith(`${db.primaryConnectionName}${RESERVE_MARK}`)), JSON.stringify(reads))[49m
+   [2m664[22m [2m┃[22m      } [31mfinally[0m {
+   [2m665[22m [2m┃[22m        [31mawait[0m (db [31mas[0m any)[34m.[0mmanager[34m.[0m[35mclose[0m(x[34m,[0m [36mtrue[0m)
+   [2m666[22m [2m┃[22m      }
+   [2m667[22m [2m┃[22m    })[34m.[0m[35mskip[0m([33mENGINE[0m [34m===[0m [32m'sqlite'[0m[34m,[0m [32m'pool 1: la opción da 500 (CA-15)'[0m)
+   [2m668[22m [2m┃[22m  
+
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+ ⁃ at async Runner$1.exec [33m(node_modules/@japa/core/build/index.js:427:4)[39m
+[12/14]─
+
+❯ E3b · C3 · la barrera del freeze y su lease por la reserva / CA-19(a) · min: 0: antes de la primera escritura la reserva tiene 0 conexiones; tras una ráfaga, como mucho max
+
+[31mℹ TypeError: Cannot read properties of undefined (reading 'client')[39m
+
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:715:27)[39m
+
+   [2m710[22m [2m┃[22m      [31mawait[0m [35mwithOwnPrimary[0m([35msuitePrimaryConfig[0m()[34m,[0m [31masync[0m (origin) [31m=>[0m {
+   [2m711[22m [2m┃[22m        [31mconst[0m roles [34m=[0m [31mawait[0m [35mrolesOn[0m()
+   [2m712[22m [2m┃[22m        [31mconst[0m name [34m=[0m [35mwriteLaneConnection[0m([35mwriteAuthorityPoolFrom[0m([33mPOOL[0m[34m,[0m [33mundefined[0m))[34m![0m
+   [2m713[22m [2m┃[22m        assert[34m.[0m[35misFalse[0m((db [31mas[0m any)[34m.[0mmanager[34m.[0m[35misConnected[0m(name)[34m,[0m [32m'derivada y sin conectar: 0 conexiones'[0m)
+   [2m714[22m [2m┃[22m        [31mawait[0m [33mPromise[0m[34m.[0m[35mall[0m([33mArray[0m[34m.[0m[31mfrom[0m({ length[34m:[0m [33m6[0m }[34m,[0m () [31m=>[0m roles[34m.[0m[35mgrant[0m()))
+ [41m❯ 715 ┃        const tarn = knexOf(name).client.pool[49m
+   [2m716[22m [2m┃[22m        assert[34m.[0m[35misAtMost[0m(tarn[34m.[0m[35mnumUsed[0m() [34m+[0m tarn[34m.[0m[35mnumFree[0m()[34m,[0m [33mPOOL[0m[34m.[0mmax)
+   [2m717[22m [2m┃[22m        assert[34m.[0m[35mmatch[0m(name[34m,[0m [31mnew[0m [33mRegExp[0m([32m`^[0m[31m${[0morigin[31m}[0m[32m`[0m))
+   [2m718[22m [2m┃[22m      })
+   [2m719[22m [2m┃[22m    })[34m.[0m[35mskip[0m([33mENGINE[0m [34m===[0m [32m'sqlite'[0m[34m,[0m [32m'pool 1: la opción da 500 (CA-15)'[0m)
+   [2m720[22m [2m┃[22m  
+
+ ⁃ at async withOwnPrimary [33m(tests/helpers/write_authority.ts:118:12)[39m
+ ⁃ at async Object.executor [33m(tests/write_authority_pool.spec.ts:710:5)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+[13/14]─
+
+❯ E3b · C3 · la barrera del freeze y su lease por la reserva / CA-19(b) · cierre limpio: closeAll() de Lucid cierra la reserva; y un proceso hijo que enciende la reserva, escribe y llama a teardown() (sin process.exit) termina solo en menos de 20 s
+
+- Expected  - 1
++ Received  + 1
+
+- true
++ false
+
+[31mℹ AssertionError: expected false to be true[39m
+
+ ⁃ at Assert.isTrue [33m(node_modules/@japa/assert/build/index.js:117:19)[39m
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:726:14)[39m
+
+   [2m721[22m [2m┃[22m    [35mtest[0m([32m'CA-19(b) · cierre limpio: closeAll() de Lucid cierra la reserva; y un proceso hijo que enciende la reserva, escribe y llama a teardown() (sin process.exit) termina solo en menos de 20 s'[0m[34m,[0m [31masync[0m ({ assert }) [31m=>[0m {
+   [2m722[22m [2m┃[22m      [31mawait[0m [35mwithOwnPrimary[0m([35msuitePrimaryConfig[0m()[34m,[0m [31masync[0m () [31m=>[0m {
+   [2m723[22m [2m┃[22m        [31mconst[0m roles [34m=[0m [31mawait[0m [35mrolesOn[0m()
+   [2m724[22m [2m┃[22m        [31mawait[0m roles[34m.[0m[35mgrant[0m()
+   [2m725[22m [2m┃[22m        [31mconst[0m name [34m=[0m [35mwriteLaneConnection[0m([35mwriteAuthorityPoolFrom[0m([33mPOOL[0m[34m,[0m [33mundefined[0m))[34m![0m
+ [41m❯ 726 ┃        assert.isTrue((db as any).manager.isConnected(name))[49m
+   [2m727[22m [2m┃[22m        [90m// `closeAll` recorre TODAS las conexiones registradas: se comprueba sobre las de este caso (la suite sigue).
+   [2m728[22m [2m┃[22m  [0m      [31mawait[0m (db [31mas[0m any)[34m.[0mmanager[34m.[0m[35mclose[0m(name)
+   [2m729[22m [2m┃[22m        assert[34m.[0m[35misFalse[0m((db [31mas[0m any)[34m.[0mmanager[34m.[0m[35misConnected[0m(name))
+   [2m730[22m [2m┃[22m      })
+   [2m731[22m [2m┃[22m      [31mif[0m ([34m![0m[33mSERVER[0m) [31mreturn[0m
+
+ ⁃ at async withOwnPrimary [33m(tests/helpers/write_authority.ts:118:12)[39m
+ ⁃ at async Object.executor [33m(tests/write_authority_pool.spec.ts:722:5)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+[14/14]─
+
+ FAILED 
+
+Tests  19 passed, 14 failed, 9 skipped (42)
+ Time  18s

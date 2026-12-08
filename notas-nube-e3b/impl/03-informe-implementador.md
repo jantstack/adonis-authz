@@ -16,6 +16,7 @@ coordinador en `3564e4c`): `:memory:` 2371 / 0 / 24 · sqlite-file 2395 / 0 / 24
 | partida | 2371 / 0 / 24 | 2395 / 0 / 24 | 2518 / 0 / 5 | 2543 / 0 / 5 |
 | C1 | 2375 / 0 / 36 | 2400 / 6 / 29 | 2523 / 8 / 8 | 2548 / 8 / 8 |
 | C2 | 2387 / 0 / 36 | 2412 / 6 / 29 | 2535 / 8 / 8 ¹ | 2560 / 8 / 8 ² |
+| C3 | 2389 / 0 / 50 | 2429 / 1 / 33 | 2557 / 2 / 8 | 2580 / 2 / 10 |
 
 ¹ Primera pasada: 2534 + 1 rojo, P13 (`7.4 · P13 … N=150`, plazo del test); repetida una vez: verde.
 ² Primera y segunda pasada: 2559 + 1 rojo, P13 por plazo; tercera: verde. Comprobado [E] que P13 solo, en frío, vence
@@ -98,3 +99,54 @@ ALTO-1), `tests/fixtures/guard_mutants.json` (13 mutantes), `tests/helpers/write
   `tests/write_authority_burst.spec.ts:258`, la trx de CA-5 sin tipo); visto y arreglado en C2 (`const trx: any`). El
   informe de C1 no lo dijo.
 - typecheck limpio [E]. Ningún assert existente cambiado.
+
+## C3 · la barrera del freeze y su lease por la reserva (`7914c14`)
+
+Ficheros: `src/freeze.ts` (`FreezeSqlOptions.lane`; los cuatro sitios —`readFreezeRow`, `acquireFreezeOutcome`,
+`renewFreeze`, `releaseFreeze`/barrera— con `authorityClient(db, writeLaneConnection(options.lane))`), `src/manager.ts`
+y `src/relations/manager.ts` (`#lane` desde la opción en el constructor; `lane: this.#lane` en cada llamada del freeze),
+`providers/authz_provider.ts` (el `RelationsManager` recibe `writeAuthorityPool`), `tests/write_authority_pool.spec.ts`
+(grupo C3), `tests/write_authority_burst.spec.ts`, `tests/helpers/write_authority.ts` (`withOwnPrimary`,
+`suitePrimaryConfig`, `frozenScratch`; `withFilePrimary` pasa a apoyarse en `withOwnPrimary`),
+`tests/helpers/write_authority_child.ts` (nuevo, CA-19(b)), `tests/guard_surface.spec.ts` (reglas de C3),
+`tests/fixtures/guard_manifest.ts` y `tests/fixtures/guard_mutants.json`.
+
+- **CA verdes en C3 [E]:** CA-7(a) (opciones con un `lane` colado: no cambian el carril) y (b, c) (estático/tipo), CA-10(a)
+  (PG, esquema `e3b_otro` con `patch`), (b) (`release` + `add` hacia un scratch congelado), (c) (cambio de primaria),
+  (d) (titular del lease con el origen parcheado), (e); CA-11 con escrituras (origen soltado: 500, cero sentencias);
+  CA-12 (conexión X y outbox en una trx de X); CA-13(a) (PG, `afterCreate` en el esquema `e3b_ac`) y (b) (replicas);
+  CA-19(a) y (b) (proceso hijo que arranca la app con la opción); CA-20(a) (reserva robada entera: 503 con
+  `(freeze.read)` en el mensaje, entre 750 y 1200 ms, adquisiciones pendientes de vuelta a 0); CA-22 barrera (driver
+  `openfga` con el cliente en memoria del repo, sin red); CA-23(a) (`beginGlobalTransaction`).
+  Se quitó `.fails()` de CA-1(a), CA-1s, CA-2, CA-2s, CA-3, CA-3s, CA-4, CA-6 y CA-14 resto. Siguen con `.fails()` (C5):
+  CA-1(b) y CA-14 roles (de ahí las 2 / 1 regression de la tabla).
+- **Rojo visto [E]:** con los tests escritos y `src/` de C2 + la edición de `freeze.ts` (ver desviación), PG 19 rojos,
+  MySQL 18, sqlite-file 14 (`impl/C3-rojo.{pg,mysql,sqlite-file}.log`), todos por el motivo buscado; CA-11 daba 503
+  `E_AUTHZ_BACKEND_UNAVAILABLE` antes del arreglo y 500 `E_AUTHZ_CONFIG` después. No visto rojo: CA-7(b, c) (estáticos,
+  verdes desde el principio porque el tipo ya no admitía `lane` en las opciones públicas).
+- **`find` reescritos (2 de 3):** `authority.freeze-read-dual` y `authority.freeze-update-dual` →
+  `…authorityClient(db, writeLaneConnection(options.lane))\n`. El tercero (`authority.catalog-load-dual`) va en C4.
+- **Mutantes nuevos (7) [E]:** `check:guard-mutants --only` (los 7 + los 2 reescritos) 9/9 muertos en `:memory:` y 9/9 en
+  sqlite-file. Aplicados uno a uno con el motivo leído [E] (todos en el caso `authority.write-lane`):
+
+  | Mutante | Tipo | Muere en (violación que imprime el caso) |
+  |---|---|---|
+  | `reserve.renew-general` | 1 | `src/manager.ts`: `renewFreeze(` sin `lane: this.#lane` |
+  | `reserve.barrier-through-trx` | 1 | `readFreezeRow` toca una transacción |
+  | `reserve.trx-on-lane` | 1 | `readFreezeRow` toca una transacción |
+  | `lane.from-options` | 1 | `assertNotFrozenRow(` sin `lane: this.#lane` |
+  | `authority.freeze-renew-dual` | 1 | `renewFreeze`: su cliente no es `authorityClient(db, writeLaneConnection(options.lane))` |
+  | `authority.freeze-release-dual` | 1 | `releaseFreeze`: ídem |
+  | `authority.write-lane-no-mode` | 1 | `acquireFreezeOutcome`: ídem |
+
+  Los dos reescritos mueren en `authority.write-connection`, como antes. Los de tipo 3
+  (`reserve.barrier-general`, `reserve.relations-barrier-general`) se aplican a mano en C6.
+- **Desviaciones declaradas:**
+  - Orden: la edición de `src/freeze.ts` (añadir `lane` y usar `writeLaneConnection(options.lane)`) se hizo ANTES de sacar
+    los logs del rojo. Sin `lane` pasado (los managers aún no lo pasaban) `writeLaneConnection(undefined)` devuelve la
+    primaria: comportamiento idéntico, y los rojos salieron igual. El resto (`manager.ts`, `relations/manager.ts`,
+    provider) se escribió después del rojo.
+  - **CA-4 afinado** (test mío de C1, no un assert firmado): con N = 4 en PG los rollbacks liberan conexiones y algún
+    `ok` puede llegar; ahora pide al menos un fallo, que todo fallo sea `E_AUTHZ_RESOLVER_FAILED` y que todo `ok` termine
+    después del primer fallo. **PROVISIONAL** (interpretación del criterio de CA-4).
+- Suites [E]: las cuatro verdes en la primera pasada (sin P13). typecheck limpio [E]. Ningún assert existente cambiado.
