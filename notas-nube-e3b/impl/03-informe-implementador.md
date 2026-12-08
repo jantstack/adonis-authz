@@ -122,8 +122,8 @@ y `src/relations/manager.ts` (`#lane` desde la opción en el constructor; `lane:
   CA-1(b) y CA-14 roles (de ahí las 2 / 1 regression de la tabla).
 - **Rojo visto [E]:** con los tests escritos y `src/` de C2 + la edición de `freeze.ts` (ver desviación), PG 19 rojos,
   MySQL 18, sqlite-file 14 (`impl/C3-rojo.{pg,mysql,sqlite-file}.log`), todos por el motivo buscado; CA-11 daba 503
-  `E_AUTHZ_BACKEND_UNAVAILABLE` antes del arreglo y 500 `E_AUTHZ_CONFIG` después. No visto rojo: CA-7(b, c) (estáticos,
-  verdes desde el principio porque el tipo ya no admitía `lane` en las opciones públicas).
+  `E_AUTHZ_BACKEND_UNAVAILABLE` antes del arreglo y 500 `E_AUTHZ_CONFIG` después. No visto rojo: CA-7(b, c) (estáticos:
+  ni `index.ts` ni los exports sacan el módulo desde C2, y el tipo público de la opción es el de C1; verdes al escribirse).
 - **`find` reescritos (2 de 3):** `authority.freeze-read-dual` y `authority.freeze-update-dual` →
   `…authorityClient(db, writeLaneConnection(options.lane))\n`. El tercero (`authority.catalog-load-dual`) va en C4.
 - **Mutantes nuevos (7) [E]:** `check:guard-mutants --only` (los 7 + los 2 reescritos) 9/9 muertos en `:memory:` y 9/9 en
