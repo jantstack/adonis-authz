@@ -1,5 +1,6 @@
 import db from '@adonisjs/lucid/services/db'
 import { authorityClient } from './shared/authority_client.js'
+import { writeLaneConnection, type WriteAuthorityPool } from './shared/write_authority_pool.js'
 import { guardSql, withDeadline } from './shared/backend_guard.js'
 import {
   AuthorizationBackendError,
@@ -100,6 +101,14 @@ export interface FreezeSqlOptions {
    * cliente: la barrera es autoridad y va por la conexión del motor (L-1).
    */
   timeoutMs?: number
+  /**
+   * El carril de la reserva (`writeAuthorityPool`, 2.5.3 · E3b): con él, las
+   * cuatro consultas del freeze van por la reserva derivada de la primaria
+   * (`authorityClient(db, writeLaneConnection(lane))`, modo `'write'`), no por el
+   * pool general que pueden tener retenido las transacciones del llamante. Es un
+   * objeto MARCADO, nunca un cliente; sin él, la conexión primaria de hoy.
+   */
+  lane?: WriteAuthorityPool
 }
 
 function opts(options: FreezeSqlOptions): { driver: string; timeoutMs: number } {
@@ -152,7 +161,7 @@ function toMs(raw: unknown): number | null {
 export async function readFreezeRow(options: FreezeSqlOptions = {}): Promise<FreezeRow> {
   const { driver, timeoutMs } = opts(options)
   const rows: any[] = await freezeSql(driver, 'freeze.read', timeoutMs, () =>
-    authorityClient(db)
+    authorityClient(db, writeLaneConnection(options.lane))
       .from(CATALOG_VERSION_TABLE)
       .where('id', FREEZE_ROW_ID)
       .select('freeze_reason', 'freeze_holder', 'freeze_until_ms', 'freeze_fence')
@@ -263,7 +272,7 @@ export async function acquireFreezeOutcome(
   // Fuera de `freezeSql`: un dialecto no soportado es config (500), no un backend caído (503).
   const operator = operatorHolderSql()
   const updated = await freezeSql(driver, 'freeze.acquire', timeoutMs, () =>
-    authorityClient(db)
+    authorityClient(db, writeLaneConnection(options.lane))
       .from(CATALOG_VERSION_TABLE)
       .where('id', FREEZE_ROW_ID)
       .where((q: any) => {
@@ -338,7 +347,7 @@ export async function renewFreeze(
 ): Promise<boolean> {
   const { driver, timeoutMs } = opts(options)
   const updated = await freezeSql(driver, 'freeze.renew', timeoutMs, () =>
-    authorityClient(db)
+    authorityClient(db, writeLaneConnection(options.lane))
       .from(CATALOG_VERSION_TABLE)
       .where('id', FREEZE_ROW_ID)
       .where('freeze_fence', token.fence)
@@ -376,7 +385,7 @@ export async function releaseFreeze(
   const lapsed = !mine || (row.untilMs !== null && row.untilMs <= input.nowMs)
   if (!mine) return { released: false, lapsed }
   const updated = await freezeSql(driver, 'freeze.release', timeoutMs, () =>
-    authorityClient(db)
+    authorityClient(db, writeLaneConnection(options.lane))
       .from(CATALOG_VERSION_TABLE)
       .where('id', FREEZE_ROW_ID)
       .where('freeze_fence', token.fence)

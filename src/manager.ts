@@ -1,4 +1,5 @@
 import { Exception } from '@adonisjs/core/exceptions'
+import { writeAuthorityPoolFrom, type WriteAuthorityPool } from './shared/write_authority_pool.js'
 import { v7 as uuidv7 } from 'uuid'
 import { activeRelationsDriverKey, assertAuthorizationConfigShape, type AuthorizationConfig } from './define_config.js'
 import {
@@ -406,6 +407,11 @@ export class AuthorizationManager {
    * resto de la FLOTA lo garantiza la fila, no esta referencia.
    */
   #heldFreeze: HeldFreeze | null = null
+  /**
+   * El carril de la reserva (`writeAuthorityPool`, 2.5.3 · E3b), o `undefined` con la opción apagada. Lo pasan TODAS las
+   * llamadas del SQL del freeze (barrera, lease, `freezeStatus`): es del manager, nunca de las opciones de una escritura.
+   */
+  #lane: WriteAuthorityPool | undefined
 
   constructor(config: AuthorizationConfig) {
     // Cierre 1 del lote B · 🟡 6 (L5): la FORMA del config se valida aquí también —
@@ -414,6 +420,7 @@ export class AuthorizationManager {
     // silencio por ninguna puerta.
     assertAuthorizationConfigShape(config)
     this.#config = config
+    this.#lane = writeAuthorityPoolFrom(config.writeAuthorityPool, config.freezeTimeoutMs)
     if (config.clock !== undefined && typeof config.clock !== 'function') {
       throw new AuthorizationConfigError(
         `AuthorizationManager: config.clock debe ser una función () => Date (llegó ${typeof config.clock})`
@@ -704,7 +711,7 @@ export class AuthorizationManager {
     // «compruebo y luego tomo» con dos lecturas del reloj era un TOCTOU.
     const outcome = await acquireFreezeOutcome(
       { reason: finalReason, holder, untilMs: leaseMs === null ? null : nowMs + leaseMs, nowMs },
-      { driver: this.#config.default }
+      { driver: this.#config.default, lane: this.#lane }
     )
     if (outcome.status === 'expired-operator') {
       const row = outcome.row
@@ -745,7 +752,7 @@ export class AuthorizationManager {
     if (held.lapsed || held.leaseMs === null) return
     const nowMs = this.#wallMs()
     try {
-      const renewed = await renewFreeze(held.token, { untilMs: nowMs + held.leaseMs, nowMs }, { driver: this.#config.default })
+      const renewed = await renewFreeze(held.token, { untilMs: nowMs + held.leaseMs, nowMs }, { driver: this.#config.default, lane: this.#lane })
       if (!renewed) {
         held.lapsed = true
         if (held.timer) clearInterval(held.timer)
@@ -768,7 +775,7 @@ export class AuthorizationManager {
       )
     }
     const root = this.#root()
-    const { released, lapsed } = await releaseFreeze(token, { nowMs: root.#wallMs() }, { driver: this.#config.default })
+    const { released, lapsed } = await releaseFreeze(token, { nowMs: root.#wallMs() }, { driver: this.#config.default, lane: this.#lane })
     const held = root.#heldFreeze
     if (held && held.token.fence === token.fence && held.token.holder === token.holder) {
       if (held.timer) clearInterval(held.timer)
@@ -824,7 +831,7 @@ export class AuthorizationManager {
 
   /** El freeze VIVO de la fila compartida, o `null`. Lo lee cualquiera; solo el token lo levanta. */
   async freezeStatus(): Promise<FreezeStatus | null> {
-    const row = await readFreezeRow({ driver: this.#config.default })
+    const row = await readFreezeRow({ driver: this.#config.default, lane: this.#lane })
     if (!freezeIsLive(row, this.#root().#wallMs())) return null
     return {
       reason: row.reason as string,
@@ -850,7 +857,7 @@ export class AuthorizationManager {
    * del reloj del config con el que se decidió.
    */
   async lastFreezeStatus(): Promise<(FreezeStatus & { expired: boolean; checkedAtMs: number }) | null> {
-    const row = await readFreezeRow({ driver: this.#config.default })
+    const row = await readFreezeRow({ driver: this.#config.default, lane: this.#lane })
     if (row.reason === null) return null
     const nowMs = this.#root().#wallMs()
     return {
@@ -966,7 +973,7 @@ export class AuthorizationManager {
   /** ¿Se perdió la ventana de ESTE token en algún momento? (la renovación fallida, o la fila ya no es suya / venció). */
   async #tokenLapsed(token: FreezeToken, alreadyLapsed: boolean): Promise<boolean> {
     if (alreadyLapsed) return true
-    const row = await readFreezeRow({ driver: this.#config.default })
+    const row = await readFreezeRow({ driver: this.#config.default, lane: this.#lane })
     const mine = row.fence === token.fence && row.holder === token.holder
     return !mine || (row.untilMs !== null && row.untilMs <= this.#wallMs())
   }
@@ -1008,6 +1015,7 @@ export class AuthorizationManager {
       driver: this.#config.default,
       nowMs: root.#wallMs(),
       timeoutMs: this.#config.freezeTimeoutMs,
+      lane: this.#lane,
     })
   }
 

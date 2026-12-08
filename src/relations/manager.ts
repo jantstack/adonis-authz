@@ -21,6 +21,8 @@
  * Pureza (regla 2): solo depende del puerto, los errores, la gramática
  * compartida y `defineRelationsConfig`. Nada de `manager`/`drivers/*`.
  */
+import { writeAuthorityPoolFrom, type WriteAuthorityPool } from '../shared/write_authority_pool.js'
+import type { WriteAuthorityPoolOption } from '../define_config.js'
 import {
   ActorRequiredError,
   AuthorizationBackendTimeoutError,
@@ -111,6 +113,11 @@ export interface RelationsManagerOptions {
   requireTransactionalWrites?: boolean
   /** Nombre del driver (la clave en `relations.drivers`) para los mensajes de las dos puertas. Default `'relations'`. */
   driverName?: string
+  /**
+   * La reserva de la autoridad de las escrituras (2.5.3 · E3b; el provider pasa `config.writeAuthorityPool`): con ella la
+   * barrera del freeze va por la reserva derivada de la primaria, no por el pool general. Apagada por defecto.
+   */
+  writeAuthorityPool?: WriteAuthorityPoolOption
 }
 
 /**
@@ -158,6 +165,8 @@ export class RelationsManager {
   readonly #driver: RelationsDriver
   readonly #config: RelationsConfig
   readonly #options: RelationsManagerOptions
+  /** El carril de la reserva (`writeAuthorityPool`), o `undefined`: solo lo usa la barrera del freeze. */
+  readonly #lane: WriteAuthorityPool | undefined
 
   constructor(driver: RelationsDriver, config: RelationsConfig, options: RelationsManagerOptions = {}) {
     if (options.clock !== undefined) {
@@ -186,6 +195,7 @@ export class RelationsManager {
     this.#driver = driver
     this.#config = config
     this.#options = options
+    this.#lane = writeAuthorityPoolFrom(options.writeAuthorityPool, options.freezeTimeoutMs)
   }
 
   /**
@@ -425,6 +435,7 @@ export class RelationsManager {
       driver: 'relations',
       nowMs: (this.#options.clock ?? systemClock)().getTime(),
       timeoutMs: this.#options.freezeTimeoutMs,
+      lane: this.#lane,
     })
   }
 

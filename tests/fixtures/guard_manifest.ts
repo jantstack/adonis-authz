@@ -1275,6 +1275,14 @@ export const GUARD_PROPERTIES: GuardProperty[] = [
       'reserve.no-acquire-timeout',
       'reserve.acquire-le-min',
       'authority.write-lane-keeps-replicas',
+      // C3 · el SQL del freeze por la reserva.
+      'reserve.renew-general',
+      'reserve.barrier-through-trx',
+      'reserve.trx-on-lane',
+      'lane.from-options',
+      'authority.freeze-renew-dual',
+      'authority.freeze-release-dual',
+      'authority.write-lane-no-mode',
     ],
   },
 ]

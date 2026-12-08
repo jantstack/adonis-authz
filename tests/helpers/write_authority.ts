@@ -13,9 +13,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { syncAuthzCatalog } from '../../src/catalog/catalog.js'
-import { cleanAuthzTables, cleanScopeOutbox } from './schema.js'
+import { cleanAuthzTables, cleanScopeOutbox, createAuthzSchema } from './schema.js'
 import { cleanSqlScopeTree } from './sql_scope_tree.js'
-import { testEngine } from './app.js'
+import { openScratchDatabase, testEngine } from './app.js'
 
 export const ENGINE = testEngine()
 export const RESERVE_MARK = '~authz-write-authority~'
@@ -103,31 +103,68 @@ export function knexOf(name: string): any {
 }
 
 /**
- * **La primaria de FICHERO** (plan, «Para el coordinador» 4): registra una conexión SQLite en un fichero `mkdtemp` con un
- * nombre único, la hace primaria (`db.primaryConnectionName`, la técnica de `withReplica`) y ejecuta `fn`. Al salir vuelve
- * la primaria de la suite, cierra Y SUELTA esa conexión y sus reservas (son suyas: nombre único, nadie más las usa) y
- * borra el directorio. Sirve en los cuatro motores, también en `:memory:` (la pata de la guardia).
+ * **Una primaria PROPIA** (plan §4.1; técnica de `withReplica`): registra `config` con un nombre único, la hace primaria
+ * (`db.primaryConnectionName`) y ejecuta `fn`. Al salir vuelve la primaria de la suite, cierra Y SUELTA esa conexión y sus
+ * reservas (son suyas: nombre único, nadie más las usa). Así un caso puede hacer `patch`, `release` + `add` o cambiar de
+ * origen sin tocar la conexión de la suite.
  */
-export async function withFilePrimary<T>(
-  fn: (origin: string, filename: string) => Promise<T>,
-  extra: Record<string, unknown> = {}
-): Promise<T> {
+export async function withOwnPrimary<T>(config: Record<string, unknown>, fn: (origin: string) => Promise<T>, prefix = 'e3b_own'): Promise<T> {
   const manager = (db as any).manager
   const original = db.primaryConnectionName
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'authz-e3b-primary-'))
-  const filename = path.join(dir, 'primary.sqlite')
-  const origin = `e3b_file_${randomBytes(4).toString('hex')}`
-  manager.add(origin, { client: 'better-sqlite3', connection: { filename }, useNullAsDefault: true, pool: { min: 0, max: 2 }, ...extra })
+  const origin = `${prefix}_${randomBytes(4).toString('hex')}`
+  manager.add(origin, config)
   db.primaryConnectionName = origin
   try {
-    return await fn(origin, filename)
+    return await fn(origin)
   } finally {
     db.primaryConnectionName = original
     for (const name of [...manager.connections.keys()] as string[]) {
       if (name === origin || name.startsWith(`${origin}${RESERVE_MARK}`)) await manager.close(name, true)
     }
+  }
+}
+
+/** Una COPIA (objeto nuevo) de la config de la conexión primaria de la suite. */
+export function suitePrimaryConfig(): Record<string, unknown> {
+  const config = (db as any).manager.get(db.primaryConnectionName).config
+  return { ...config, ...(config.pool ? { pool: { ...config.pool } } : {}) }
+}
+
+/**
+ * **La primaria de FICHERO** (plan, «Para el coordinador» 4): una primaria propia SQLite en un fichero `mkdtemp`. Sirve
+ * en los cuatro motores, también en `:memory:` (la pata de la guardia). Borra el directorio al salir.
+ */
+export async function withFilePrimary<T>(
+  fn: (origin: string, filename: string) => Promise<T>,
+  extra: Record<string, unknown> = {}
+): Promise<T> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'authz-e3b-primary-'))
+  const filename = path.join(dir, 'primary.sqlite')
+  try {
+    return await withOwnPrimary(
+      { client: 'better-sqlite3', connection: { filename }, useNullAsDefault: true, pool: { min: 0, max: 2 }, ...extra },
+      (origin) => fn(origin, filename),
+      'e3b_file'
+    )
+  } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+}
+
+/**
+ * OTRA base del motor de la suite con el esquema del paquete y la fila del freeze CONGELADA por un operador (o libre con
+ * `frozen: false`). Devuelve la base y la config de su conexión; `drop()` la destruye.
+ */
+export async function frozenScratch(frozen = true): Promise<{ db: any; config: Record<string, unknown>; drop(): Promise<void> }> {
+  const scratch = await openScratchDatabase()
+  await createAuthzSchema(scratch.db)
+  if (frozen) {
+    await scratch.db
+      .from('authz_catalog_version')
+      .where('id', 2)
+      .update({ freeze_reason: 'otra base congelada (E3b)', freeze_holder: 'operator:1:e3b0', freeze_until_ms: null })
+  }
+  return { db: scratch.db, config: scratch.connection, drop: () => scratch.drop() }
 }
 
 /** Espía `console.warn` mientras corre `fn`; devuelve los avisos. */

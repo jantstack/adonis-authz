@@ -8211,7 +8211,7 @@
       "authority.write-connection"
     ],
     "file": "src/freeze.ts",
-    "find": "await freezeSql(driver, 'freeze.read', timeoutMs, () =>\n    authorityClient(db)\n",
+    "find": "await freezeSql(driver, 'freeze.read', timeoutMs, () =>\n    authorityClient(db, writeLaneConnection(options.lane))\n",
     "replace": "await freezeSql(driver, 'freeze.read', timeoutMs, () =>\n    db\n",
     "expectRed": [
       "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
@@ -8229,7 +8229,7 @@
       "authority.write-connection"
     ],
     "file": "src/freeze.ts",
-    "find": "await freezeSql(driver, 'freeze.acquire', timeoutMs, () =>\n    authorityClient(db)\n",
+    "find": "await freezeSql(driver, 'freeze.acquire', timeoutMs, () =>\n    authorityClient(db, writeLaneConnection(options.lane))\n",
     "replace": "await freezeSql(driver, 'freeze.acquire', timeoutMs, () =>\n    db\n",
     "expectRed": [
       "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
@@ -8856,5 +8856,143 @@
     ],
     "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
     "note": "E3b · CA-24: la config derivada vuelve a llevar replicas (regla de fuente y caso puro)"
+  },
+  {
+    "id": "reserve.renew-general",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/manager.ts",
+    "find": "{ untilMs: nowMs + held.leaseMs, nowMs }, { driver: this.#config.default, lane: this.#lane })",
+    "replace": "{ untilMs: nowMs + held.leaseMs, nowMs }, { driver: this.#config.default })",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-6: #renewHeldFreeze (el timer) renueva por el pool general; con él agotado el lease caduca"
+  },
+  {
+    "id": "reserve.barrier-through-trx",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/freeze.ts",
+    "find": "    authorityClient(db, writeLaneConnection(options.lane))\n      .from(CATALOG_VERSION_TABLE)\n      .where('id', FREEZE_ROW_ID)\n      .select('freeze_reason', 'freeze_holder', 'freeze_until_ms', 'freeze_fence')\n",
+    "replace": "    ((options as any).transaction ?? authorityClient(db, writeLaneConnection(options.lane)))\n      .from(CATALOG_VERSION_TABLE)\n      .where('id', FREEZE_ROW_ID)\n      .select('freeze_reason', 'freeze_holder', 'freeze_until_ms', 'freeze_fence')\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-5: la barrera lee por la transacción del llamante si llega (su foto no ve el freeze)"
+  },
+  {
+    "id": "reserve.trx-on-lane",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/freeze.ts",
+    "find": "    authorityClient(db, writeLaneConnection(options.lane))\n      .from(CATALOG_VERSION_TABLE)\n      .where('id', FREEZE_ROW_ID)\n      .select('freeze_reason', 'freeze_holder', 'freeze_until_ms', 'freeze_fence')\n",
+    "replace": "    authorityClient(db, writeLaneConnection(options.lane)).transaction((t: any) =>\n      t.from(CATALOG_VERSION_TABLE)\n      .where('id', FREEZE_ROW_ID)\n      .select('freeze_reason', 'freeze_holder', 'freeze_until_ms', 'freeze_fence'))\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-5/CA-14: la lectura de la barrera dentro de una transacción de la reserva (retiene y pide)"
+  },
+  {
+    "id": "lane.from-options",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/manager.ts",
+    "edits": [
+      {
+        "find": "    await this.#assertNotFrozen(operation)\n    if (options?.actor !== undefined) assertSubject(options.actor)\n",
+        "replace": "    await this.#assertNotFrozen(operation, (options as any)?.lane)\n    if (options?.actor !== undefined) assertSubject(options.actor)\n"
+      },
+      {
+        "find": "  async #assertNotFrozen(operation: string): Promise<void> {\n",
+        "replace": "  async #assertNotFrozen(operation: string, fromOptions?: any): Promise<void> {\n"
+      },
+      {
+        "find": "      timeoutMs: this.#config.freezeTimeoutMs,\n      lane: this.#lane,\n    })",
+        "replace": "      timeoutMs: this.#config.freezeTimeoutMs,\n      lane: fromOptions ?? this.#lane,\n    })"
+      }
+    ],
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-7(a): el manager toma el carril de las opciones de la escritura (options.lane ?? this.#lane)"
+  },
+  {
+    "id": "authority.freeze-renew-dual",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/freeze.ts",
+    "find": "freezeSql(driver, 'freeze.renew', timeoutMs, () =>\n    authorityClient(db, writeLaneConnection(options.lane))\n",
+    "replace": "freezeSql(driver, 'freeze.renew', timeoutMs, () =>\n    db\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · el UPDATE de la renovación del lease, por db en dual y fuera de la reserva"
+  },
+  {
+    "id": "authority.freeze-release-dual",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/freeze.ts",
+    "find": "freezeSql(driver, 'freeze.release', timeoutMs, () =>\n    authorityClient(db, writeLaneConnection(options.lane))\n",
+    "replace": "freezeSql(driver, 'freeze.release', timeoutMs, () =>\n    db\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · el UPDATE que levanta el freeze, por db en dual y fuera de la reserva"
+  },
+  {
+    "id": "authority.write-lane-no-mode",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/freeze.ts",
+    "find": "'freeze.acquire', timeoutMs, () =>\n    authorityClient(db, writeLaneConnection(options.lane))\n      .from(",
+    "replace": "'freeze.acquire', timeoutMs, () =>\n    (db as any).connection(writeLaneConnection(options.lane))\n      .from(",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · el cliente del carril pedido a db.connection(nombre) sin mode: 'write' (con replicas, dual)"
   }
 ]

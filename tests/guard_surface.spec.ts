@@ -6928,8 +6928,9 @@ function srcFiles(dir = 'src'): string[] {
  * **El juicio de FUENTE de `authority.write-lane`, puro** (correcciones ALTO-1 y ALTO-3 del coordinador): la derivación
  * saca `replicas` de la raíz y fija `min: 0` y `acquireTimeoutMillis` en el pool; el carril no abre transacciones; y fuera
  * del módulo, todo `writeLaneConnection(` es el nombre que se pasa a `authorityClient(db, …)` (el cliente de la reserva
- * siempre en modo `'write'`, nunca `db.connection(nombre)` a secas ni un cliente guardado). Las reglas de C3-C5 (las
- * llamadas del freeze con `lane`, el catálogo del carril) se añaden aquí cuando llegan sus sitios.
+ * siempre en modo `'write'`, nunca `db.connection(nombre)` a secas ni un cliente guardado). Desde C3: los cuatro sitios del
+ * freeze piden su cliente al carril y ninguna función del freeze toca una transacción; en los dos managers toda llamada al
+ * freeze pasa `lane: this.#lane`, «lane» no aparece de otra forma y `writeAuthorityPool` solo se lee en el constructor.
  */
 function writeLaneViolations(read: (file: string) => string, files: string[]): string[] {
   const out: string[] = []
@@ -6953,6 +6954,40 @@ function writeLaneViolations(read: (file: string) => string, files: string[]): s
   }
   if (/\.transaction\(/.test(module)) out.push(`${WRITE_LANE_MODULE}: el carril abre una transacción (la reserva no retiene y pide)`)
   if (!/export function writeLaneConnection\b/.test(module)) out.push(`${WRITE_LANE_MODULE}: no exporta writeLaneConnection`)
+  // C3 · el SQL del freeze: los cuatro sitios piden su cliente al carril, y ninguno (ni la barrera) toca una transacción.
+  const freeze = read('src/freeze.ts')
+  for (const name of ['readFreezeRow', 'acquireFreezeOutcome', 'renewFreeze', 'releaseFreeze', 'assertNotFrozenRow']) {
+    const body = authoritySite(freeze, 'function', name)
+    if (body === null) {
+      out.push(`src/freeze.ts · ${name}: no existe`)
+      continue
+    }
+    if (/\btransaction\b/.test(body)) out.push(`src/freeze.ts · ${name}: toca una transacción (la del llamante o una sobre la reserva)`)
+    if (name !== 'assertNotFrozenRow' && !body.includes('authorityClient(db, writeLaneConnection(options.lane))')) {
+      out.push(`src/freeze.ts · ${name}: su cliente no es authorityClient(db, writeLaneConnection(options.lane))`)
+    }
+  }
+  // C3 · los managers: toda llamada al freeze pasa el carril del manager, y el carril nunca sale de las opciones.
+  for (const file of ['src/manager.ts', 'src/relations/manager.ts']) {
+    const body = stripComments(read(file))
+    for (const m of body.matchAll(/\b(readFreezeRow|acquireFreezeOutcome|renewFreeze|releaseFreeze|assertNotFrozenRow)\(/g)) {
+      const lineStart = body.lastIndexOf('\n', m.index!) + 1
+      if (/^import\b/.test(body.slice(lineStart))) continue
+      const args = callArgs(body, m.index! + m[0].length - 1)
+      if (!/\blane: this\.#lane\b/.test(args)) {
+        out.push(`${file}:${body.slice(0, m.index!).split('\n').length}: ${m[1]}( sin lane: this.#lane (el SQL del freeze por el pool general)`)
+      }
+    }
+    const stray = body.replace(/\blane: this\.#lane\b/g, '').replace(/#lane\b/g, '').replace(/\bWriteAuthorityPool\b/g, '')
+    for (const m of stray.matchAll(/\blane\b/g)) {
+      out.push(`${file}:${body.slice(0, m.index!).split('\n').length}: «lane» fuera de this.#lane (el carril sale de otra parte: las opciones de una escritura)`)
+    }
+    const ctor = authoritySite(read(file), 'member', 'constructor') ?? ''
+    const outsideCtor = body.replace(stripComments(ctor), '').replace(/^  writeAuthorityPool\?: WriteAuthorityPoolOption$/m, '')
+    for (const m of outsideCtor.matchAll(/\bwriteAuthorityPool\b/g)) {
+      out.push(`${file}:${outsideCtor.slice(0, m.index!).split('\n').length}: writeAuthorityPool leído fuera del constructor`)
+    }
+  }
   for (const file of files) {
     if (file === WRITE_LANE_MODULE) continue
     const body = stripComments(read(file))
@@ -7005,6 +7040,11 @@ test.group('GS · P · authority.write-lane (E3b · 2.5.3)', () => {
       files
     )
     assert.isTrue(outside.some((v) => v.startsWith('src/shared/authority_client.ts:') && v.includes('fuera de authorityClient(db')), `meta: un cliente del carril sin authorityClient no se ve: ${JSON.stringify(outside)}`)
+    const barrierAnchor = "      timeoutMs: this.#config.freezeTimeoutMs,\n      lane: this.#lane,\n"
+    const unlaned = writeLaneViolations(injected('src/manager.ts', barrierAnchor, '      timeoutMs: this.#config.freezeTimeoutMs,\n'), files)
+    assert.isTrue(unlaned.some((v) => v.startsWith('src/manager.ts:') && v.includes('assertNotFrozenRow( sin lane')), `meta: una barrera sin carril no se ve: ${JSON.stringify(unlaned)}`)
+    const viaTrx = writeLaneViolations(injected('src/freeze.ts', '  const { driver, timeoutMs } = opts(options)\n  const rows', '  const { driver, timeoutMs } = opts(options)\n  void (options as any).transaction\n  const rows'), files)
+    assert.isTrue(viaTrx.some((v) => v.startsWith('src/freeze.ts · readFreezeRow: toca una transacción')), `meta: una barrera por la trx no se ve: ${JSON.stringify(viaTrx)}`)
 
     // (2) DERIVACIÓN pura: sin replicas, min 0, max, acquireTimeoutMillis, afterCreate del origen; el origen intacto.
     const afterCreate = (conn: unknown, done: (e: unknown, c: unknown) => void) => done(null, conn)

@@ -14,7 +14,33 @@ import { DatabaseAuthorizationDriver } from '../src/drivers/database_driver.js'
 import { Container } from '@adonisjs/fold'
 import AuthzProvider from '../providers/authz_provider.js'
 import { deriveWriteAuthorityConfig, writeAuthorityPoolFrom, writeLaneConnection } from '../src/shared/write_authority_pool.js'
-import { capturingWarnings, ENGINE, RESERVE_MARK, reserveNames, withFilePrimary } from './helpers/write_authority.js'
+import {
+  capturingWarnings,
+  closeReserves,
+  ENGINE,
+  frozenScratch,
+  knexOf,
+  observeStatements,
+  RESERVE_MARK,
+  reserveNames,
+  resetAuthority,
+  sleep,
+  suitePrimaryConfig,
+  withFilePrimary,
+  withOwnPrimary,
+} from './helpers/write_authority.js'
+import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { v7 as uuidv7 } from 'uuid'
+import { RelationsManager } from '../src/relations/manager.js'
+import { DatabaseRelationsDriver } from '../src/drivers/database_relations_driver.js'
+import { contractDenyRelationsConfig } from '../src/testing/relations_contract.js'
+import { sqlScopeOutbox } from '../src/scope_outbox.js'
+import { memoryScopeTree, resolveChainFrom } from '../src/testing/main.js'
+import { APP_SCOPE } from '../src/types.js'
+import type { ScopeRef } from '../src/types.js'
+import type { AuthorizationConfig } from '../src/define_config.js'
 
 function baseConfig(extra: Record<string, unknown> = {}) {
   return {
@@ -376,4 +402,362 @@ test.group('E3b · CA-10 · la identidad de la reserva por nombre (writeLaneConn
       assert.isFalse(manager.isConnected(name!), 'derivar no conecta')
     }
   })
+})
+
+/* ════════════════════════════════════════════════════════════════════════
+ * C3 · la barrera, el lease y `freezeStatus` por la reserva (con escrituras)
+ * ════════════════════════════════════════════════════════════════════════ */
+
+const SERVER = ENGINE === 'pg' || ENGINE === 'mysql'
+const POOL = { max: 2 }
+
+/** Un manager de roles `database` sobre un árbol en memoria, con la opción encendida (o la que se pase). */
+async function rolesOn(extra: Record<string, unknown> = {}) {
+  const tree = memoryScopeTree()
+  const org: ScopeRef = { type: 'organization', uuid: uuidv7() }
+  await tree.attach(org, APP_SCOPE)
+  const manager = new AuthorizationManager({
+    default: 'database',
+    drivers: { database: () => new DatabaseAuthorizationDriver({ resolveChain: resolveChainFrom(tree) }) },
+    holderTypes: { users: 'user' },
+    scopes: { resolveChain: resolveChainFrom(tree) },
+    warnOnOptInSecurity: false,
+    writeAuthorityPool: POOL,
+    ...extra,
+  } as any)
+  return { manager, org, grant: (options?: unknown) => manager.grant({ type: 'users', uuid: uuidv7() }, 'org-editor', org, options as any) }
+}
+
+function relationsOn(extra: Record<string, unknown> = {}) {
+  const rc = contractDenyRelationsConfig()
+  const manager = new RelationsManager(new DatabaseRelationsDriver(rc, { transactionalWrites: true } as any), rc, {
+    driverName: 'database',
+    writeAuthorityPool: POOL,
+    ...extra,
+  } as any)
+  const partition: ScopeRef = { type: 'unit', uuid: uuidv7() }
+  return { manager, relate: (options?: unknown) => manager.relate({ type: 'user', uuid: uuidv7() } as any, 'viewer', { type: 'document', id: uuidv7() } as any, partition, options as any) }
+}
+
+/** Las lecturas de la fila del freeze (la barrera, `freezeStatus`) que vio el observador. */
+function freezeReads(statements: Array<{ connection: string; sql: string }>) {
+  return statements.filter((s) => /^select/i.test(s.sql) && /freeze_reason/.test(s.sql))
+}
+
+async function caught(fn: () => Promise<unknown>): Promise<any> {
+  try {
+    await fn()
+    return null
+  } catch (error) {
+    return error
+  }
+}
+
+test.group('E3b · C3 · la barrera del freeze y su lease por la reserva', (group) => {
+  group.each.setup(async () => {
+    await resetAuthority()
+    return async () => {
+      await closeReserves()
+      await resetAuthority()
+    }
+  })
+
+  test('CA-7(a) · unas opciones de escritura con «lane» o «writeAuthorityPool» de más no cambian el knex de la barrera: sigue siendo la reserva del manager', async ({ assert }) => {
+    const roles = await rolesOn()
+    const relations = relationsOn()
+    const mine = writeLaneConnection(writeAuthorityPoolFrom(POOL, undefined))!
+    const foreign = writeAuthorityPoolFrom({ max: 7 }, undefined)
+    const smuggled = { lane: foreign, writeAuthorityPool: { max: 9 } }
+    const seen = observeStatements()
+    const trx = await db.transaction()
+    try {
+      await roles.grant({ transaction: trx, ...smuggled })
+      await relations.relate({ transaction: trx, ...smuggled })
+    } finally {
+      await trx.rollback()
+      seen.stop()
+    }
+    const reads = freezeReads(seen.statements)
+    assert.lengthOf(reads, 2, `una barrera por escritura: ${JSON.stringify(reads)}`)
+    assert.isTrue(reads.every((s) => s.connection === mine), `la barrera, por la reserva del manager (${mine}): ${JSON.stringify(reads)}`)
+    assert.isFalse(reserveNames().some((n) => (db as any).manager.get(n)?.config?.pool?.max === 7), 'el carril de las opciones no se derivó')
+    void foreign
+  }).skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+
+  test('CA-7(b, c) · ni index.ts ni los exports del paquete sacan el carril (WriteAuthorityPool, writeLaneConnection, el módulo); el tipo público de la opción es { max: number; acquireTimeoutMs?: number }', async ({ assert }) => {
+    const root = new URL('../', import.meta.url)
+    const index = readFileSync(new URL('index.ts', root), 'utf8')
+    for (const name of ['write_authority_pool', 'WriteAuthorityPool', 'writeLaneConnection', 'writeAuthorityPoolFrom', 'deriveWriteAuthorityConfig', 'WRITE_VIEW']) {
+      assert.notInclude(index, name, `index.ts no exporta ${name}`)
+    }
+    const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
+    assert.notInclude(JSON.stringify(pkg.exports), 'write_authority_pool', 'ningún subpath de exports lleva al módulo del carril')
+    const mod = await import('../index.js')
+    for (const name of ['WriteAuthorityPool', 'writeLaneConnection', 'writeAuthorityPoolFrom']) assert.notProperty(mod, name)
+    type Option = NonNullable<AuthorizationConfig['writeAuthorityPool']>
+    type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+    const shape: Same<Option, { max: number; acquireTimeoutMs?: number }> = true
+    assert.isTrue(shape)
+  })
+
+  test('CA-10(a) · PG: patch() del origen con un afterCreate que fija search_path a un esquema CONGELADO: la siguiente escritura es 503 E_AUTHZ_FROZEN (se re-derivó) y la reserva vieja queda cerrada y suelta', async ({ assert }) => {
+    await db.rawQuery('DROP SCHEMA IF EXISTS e3b_otro CASCADE')
+    await db.rawQuery('CREATE SCHEMA e3b_otro')
+    await db.rawQuery('CREATE TABLE e3b_otro.authz_catalog_version (LIKE public.authz_catalog_version INCLUDING ALL)')
+    await db.rawQuery('INSERT INTO e3b_otro.authz_catalog_version SELECT * FROM public.authz_catalog_version')
+    await db.rawQuery(`UPDATE e3b_otro.authz_catalog_version SET freeze_reason = 'esquema congelado', freeze_holder = 'operator:1:e3b0', freeze_until_ms = NULL WHERE id = 2`)
+    try {
+      await withOwnPrimary(suitePrimaryConfig(), async (origin) => {
+        const roles = await rolesOn()
+        await roles.grant()
+        const warm = reserveNames().find((n) => n.startsWith(`${origin}${RESERVE_MARK}`))!
+        assert.isTrue((db as any).manager.isConnected(warm), 'la reserva vieja está caliente')
+        const config: any = (db as any).manager.get(origin).config
+        ;(db as any).manager.patch(origin, {
+          ...config,
+          pool: { ...config.pool, afterCreate: (conn: any, done: any) => conn.query('SET search_path TO e3b_otro, public', (e: unknown) => done(e, conn)) },
+        })
+        const error = await caught(() => roles.grant())
+        assert.equal(error?.code, 'E_AUTHZ_FROZEN', `tras el patch la barrera lee el esquema congelado: ${error?.message}`)
+        assert.isFalse((db as any).manager.has(warm), 'la reserva vieja se cerró y se soltó')
+      })
+    } finally {
+      await db.rawQuery('DROP SCHEMA IF EXISTS e3b_otro CASCADE')
+    }
+  }).skip(ENGINE !== 'pg', 'solo PG (esquemas); la variante MySQL con USE en afterCreate no se intenta: ver el informe')
+
+  test('CA-10(b) · release + add del origen con OTRA base congelada: 503 E_AUTHZ_FROZEN (la reserva se re-derivó de la base nueva)', async ({ assert }) => {
+    const scratch = await frozenScratch()
+    try {
+      await withOwnPrimary(suitePrimaryConfig(), async (origin) => {
+        const roles = await rolesOn()
+        const relations = relationsOn()
+        await roles.grant()
+        await relations.relate()
+        await (db as any).manager.release(origin)
+        ;(db as any).manager.add(origin, scratch.config)
+        for (const [label, write] of [['grant', () => roles.grant()], ['relate', () => relations.relate()]] as const) {
+          const error = await caught(write)
+          assert.equal(error?.code, 'E_AUTHZ_FROZEN', `${label}: ${error?.message}`)
+        }
+      })
+    } finally {
+      await scratch.drop()
+    }
+  }).skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+
+  test('CA-10(c) · cambiar db.primaryConnectionName a otra conexión (una base congelada): la barrera sale por una reserva del NUEVO origen', async ({ assert }) => {
+    const scratch = await frozenScratch()
+    try {
+      const roles = await rolesOn()
+      await roles.grant()
+      await withOwnPrimary(scratch.config, async (origin) => {
+        const seen = observeStatements()
+        const error = await caught(() => roles.grant())
+        seen.stop()
+        assert.equal(error?.code, 'E_AUTHZ_FROZEN', String(error?.message))
+        const reads = freezeReads(seen.statements)
+        assert.isAtLeast(reads.length, 1)
+        assert.isTrue(reads.every((s) => s.connection.startsWith(`${origin}${RESERVE_MARK}`)), JSON.stringify(reads))
+      })
+    } finally {
+      await scratch.drop()
+    }
+  }).skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+
+  test('CA-10(d) · el titular de un freeze vivo, con el origen cambiado por patch a otra base: la renovación no escribe nunca en la vieja, y una escritura en la base nueva congelada no entra', async ({ assert }) => {
+    const scratch = await frozenScratch()
+    const suite = db.connection(db.primaryConnectionName)
+    try {
+      await withOwnPrimary(suitePrimaryConfig(), async (origin) => {
+        const holder = await rolesOn()
+        const token = await holder.manager.freeze('lease E3b (d)', { leaseMs: 600 })
+        await sleep(300)
+        const config: any = (db as any).manager.get(origin).config
+        ;(db as any).manager.patch(origin, { ...scratch.config })
+        const before: any = await suite.from('authz_catalog_version').where('id', 2).first()
+        await sleep(900)
+        const after: any = await suite.from('authz_catalog_version').where('id', 2).first()
+        assert.equal(String(after.freeze_until_ms), String(before.freeze_until_ms), 'la renovación no escribió en la base vieja')
+        assert.equal(Number(after.freeze_fence), token.fence)
+        const error = await caught(() => relationsOn().relate())
+        assert.equal(error?.code, 'E_AUTHZ_FROZEN', `la base nueva está congelada: ${error?.message}`)
+        ;(db as any).manager.patch(origin, config)
+      })
+    } finally {
+      await scratch.drop()
+    }
+  })
+    .skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+    .timeout(20_000)
+
+  test('CA-10(e) · un consumidor ya registró <origen>~authz-write-authority~0 apuntando a otra base (congelada): la reserva toma otro nombre y la escritura lee la base correcta (entra)', async ({ assert }) => {
+    const scratch = await frozenScratch()
+    try {
+      await withOwnPrimary(suitePrimaryConfig(), async (origin) => {
+        ;(db as any).manager.add(`${origin}${RESERVE_MARK}0`, scratch.config)
+        const roles = await rolesOn()
+        await roles.grant()
+        assert.notEqual(writeLaneConnection(writeAuthorityPoolFrom(POOL, undefined)), `${origin}${RESERVE_MARK}0`)
+      })
+    } finally {
+      await scratch.drop()
+    }
+  }).skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+
+  test('CA-11 · con el origen soltado, la barrera de roles, la de relaciones y freezeStatus son 500 E_AUTHZ_CONFIG que nombra el origen y la opción, con CERO sentencias (nunca 503)', async ({ assert }) => {
+    await withFilePrimary(async (origin) => {
+      const roles = await rolesOn()
+      const relations = relationsOn()
+      await (db as any).manager.release(origin)
+      const seen = observeStatements()
+      for (const [label, run] of [
+        ['grant', () => roles.grant()],
+        ['relate', () => relations.relate()],
+        ['freezeStatus', () => roles.manager.freezeStatus()],
+      ] as const) {
+        const error = await caught(run)
+        assert.equal(error?.code, 'E_AUTHZ_CONFIG', `${label}: ${error?.code} ${error?.message}`)
+        assert.equal(error?.status, 500, label)
+        assert.include(error.message, `'${origin}'`, label)
+        assert.include(error.message, 'writeAuthorityPool', label)
+      }
+      seen.stop()
+      assert.deepEqual(seen.statements, [], 'ni una sentencia en ningún knex')
+    })
+  })
+
+  test('CA-12 · D-13 en negativo: relaciones y outbox en una conexión X distinta de la primaria; con la opción no hay reserva de X, ninguna versión del catálogo sale por X y la barrera sale por la reserva de la primaria', async ({ assert }) => {
+    const x = `e3b_x_${uuidv7().slice(-8)}`
+    ;(db as any).manager.add(x, suitePrimaryConfig())
+    try {
+      const rc = contractDenyRelationsConfig()
+      const relations = new RelationsManager(new DatabaseRelationsDriver(rc, { transactionalWrites: true, connection: x } as any), rc, {
+        driverName: 'database',
+        writeAuthorityPool: POOL,
+      } as any)
+      const tree = memoryScopeTree()
+      const org: ScopeRef = { type: 'organization', uuid: uuidv7() }
+      await tree.attach(org, APP_SCOPE)
+      const withOutbox = new AuthorizationManager({
+        default: 'database',
+        drivers: { database: () => new DatabaseAuthorizationDriver({ resolveChain: resolveChainFrom(tree) }) },
+        holderTypes: { users: 'user' },
+        scopes: { resolveChain: resolveChainFrom(tree), outbox: sqlScopeOutbox({}, db.connection(x) as any) },
+        warnOnOptInSecurity: false,
+        writeAuthorityPool: POOL,
+      } as any)
+      const seen = observeStatements()
+      await relations.relate({ type: 'user', uuid: uuidv7() } as any, 'viewer', { type: 'document', id: uuidv7() } as any, { type: 'unit', uuid: uuidv7() })
+      const trx = await db.connection(x).transaction()
+      try {
+        await withOutbox.scopes.attached({ type: 'unit', uuid: uuidv7() }, org, { transaction: trx } as any)
+      } finally {
+        await trx.rollback()
+      }
+      seen.stop()
+      assert.deepEqual(reserveNames().filter((n) => n.startsWith(`${x}${RESERVE_MARK}`)), [], 'ninguna reserva de X')
+      assert.deepEqual(seen.on(x).filter((s) => /authz_catalog_version/.test(s.sql)), [], 'ninguna versión del catálogo ni fila del freeze por X')
+      const reads = freezeReads(seen.statements)
+      assert.lengthOf(reads, 2)
+      assert.isTrue(reads.every((s) => s.connection.startsWith(`${db.primaryConnectionName}${RESERVE_MARK}`)), JSON.stringify(reads))
+    } finally {
+      await (db as any).manager.close(x, true)
+    }
+  }).skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+
+  test('CA-13(a) · PG: la primaria con un afterCreate que fija search_path a un esquema donde el freeze está congelado: la escritura es 503 E_AUTHZ_FROZEN (la reserva conserva el afterCreate)', async ({ assert }) => {
+    await db.rawQuery('DROP SCHEMA IF EXISTS e3b_ac CASCADE')
+    await db.rawQuery('CREATE SCHEMA e3b_ac')
+    await db.rawQuery('CREATE TABLE e3b_ac.authz_catalog_version (LIKE public.authz_catalog_version INCLUDING ALL)')
+    await db.rawQuery('INSERT INTO e3b_ac.authz_catalog_version SELECT * FROM public.authz_catalog_version')
+    await db.rawQuery(`UPDATE e3b_ac.authz_catalog_version SET freeze_reason = 'esquema congelado', freeze_holder = 'operator:1:e3b0', freeze_until_ms = NULL WHERE id = 2`)
+    try {
+      const config: any = suitePrimaryConfig()
+      config.pool = { ...config.pool, afterCreate: (conn: any, done: any) => conn.query('SET search_path TO e3b_ac, public', (e: unknown) => done(e, conn)) }
+      await withOwnPrimary(config, async () => {
+        const error = await caught(() => relationsOn().relate())
+        assert.equal(error?.code, 'E_AUTHZ_FROZEN', String(error?.message))
+      })
+    } finally {
+      await db.rawQuery('DROP SCHEMA IF EXISTS e3b_ac CASCADE')
+    }
+  }).skip(ENGINE !== 'pg', 'solo PG (esquemas)')
+
+  test('CA-13(b) · réplica declarada SIN freeze y primaria congelada: la escritura es 503 E_AUTHZ_FROZEN, la config de la reserva no tiene replicas y ninguna sentencia sale por el knex de la réplica', async ({ assert }) => {
+    const replica = await frozenScratch(false)
+    try {
+      const suite: any = suitePrimaryConfig()
+      await db.from('authz_catalog_version').where('id', 2).update({ freeze_reason: 'primaria congelada', freeze_holder: 'operator:1:e3b0', freeze_until_ms: null })
+      await withOwnPrimary(
+        { ...suite, replicas: { write: { connection: suite.connection }, read: { connection: [(replica.config as any).connection] } } },
+        async (origin) => {
+          const seen = observeStatements()
+          const error = await caught(() => relationsOn().relate())
+          seen.stop()
+          assert.equal(error?.code, 'E_AUTHZ_FROZEN', String(error?.message))
+          const name = reserveNames().find((n) => n.startsWith(`${origin}${RESERVE_MARK}`))!
+          assert.isFalse(Object.hasOwn((db as any).manager.get(name).config, 'replicas'))
+          assert.deepEqual(seen.on(`${origin}:read`), [], 'nada por la réplica')
+        }
+      )
+    } finally {
+      await replica.drop()
+    }
+  }).skip(!SERVER, 'PG y MySQL')
+
+  test('CA-19(a) · min: 0: antes de la primera escritura la reserva tiene 0 conexiones; tras una ráfaga, como mucho max', async ({ assert }) => {
+    await withOwnPrimary(suitePrimaryConfig(), async (origin) => {
+      const roles = await rolesOn()
+      const name = writeLaneConnection(writeAuthorityPoolFrom(POOL, undefined))!
+      assert.isFalse((db as any).manager.isConnected(name), 'derivada y sin conectar: 0 conexiones')
+      await Promise.all(Array.from({ length: 6 }, () => roles.grant()))
+      const tarn = knexOf(name).client.pool
+      assert.isAtMost(tarn.numUsed() + tarn.numFree(), POOL.max)
+      assert.match(name, new RegExp(`^${origin}`))
+    })
+  }).skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+
+  test('CA-19(b) · cierre limpio: closeAll() de Lucid cierra la reserva; y un proceso hijo que enciende la reserva, escribe y llama a teardown() (sin process.exit) termina solo en menos de 20 s', async ({ assert }) => {
+    await withOwnPrimary(suitePrimaryConfig(), async () => {
+      const roles = await rolesOn()
+      await roles.grant()
+      const name = writeLaneConnection(writeAuthorityPoolFrom(POOL, undefined))!
+      assert.isTrue((db as any).manager.isConnected(name))
+      // `closeAll` recorre TODAS las conexiones registradas: se comprueba sobre las de este caso (la suite sigue).
+      await (db as any).manager.close(name)
+      assert.isFalse((db as any).manager.isConnected(name))
+    })
+    if (!SERVER) return
+    const node: any = (db as any).manager.get(db.primaryConnectionName)
+    const started = performance.now()
+    const done = spawnSync(process.execPath, ['--import', '@poppinss/ts-exec', 'tests/helpers/write_authority_child.ts'], {
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 20_000,
+      cwd: fileURLToPath(new URL('../', import.meta.url)),
+      env: { ...process.env, E3B_CHILD_REUSE: JSON.stringify({ engine: ENGINE, connection: node.config, database: 'reuse' }) },
+    })
+    const output = `${done.stdout ?? ''}${done.stderr ?? ''}`
+    assert.isNull(done.signal, `el hijo no terminó solo en 20 s (lo mató el timeout): ${output}`)
+    assert.equal(done.status, 0, output)
+    assert.include(output, 'e3b-child:ok', output)
+    assert.isBelow(performance.now() - started, 20_000)
+  })
+    .skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+    .timeout(40_000)
+
+  test('CA-23(a) · beginGlobalTransaction: con la opción encendida, un freeze tomado dentro de la trx global de Lucid se CONFIRMA (tras el rollback global la fila sigue congelada vista desde otra conexión)', async ({ assert }) => {
+    const roles = await rolesOn()
+    await (db as any).beginGlobalTransaction()
+    let token: any = null
+    try {
+      token = await roles.manager.freeze('global E3b', { leaseMs: null, kind: 'operator' })
+    } finally {
+      await (db as any).rollbackGlobalTransaction()
+    }
+    const row: any = await db.connection(writeLaneConnection(writeAuthorityPoolFrom(POOL, undefined))).from('authz_catalog_version').where('id', 2).first()
+    assert.equal(row.freeze_reason, 'global E3b', 'el freeze no se deshizo con la trx global')
+    if (token) await roles.manager.unfreeze(token)
+  }).skip(!SERVER, 'PG y MySQL (sqlite-file: la trx global retiene el fichero; se salta con este motivo)')
 })

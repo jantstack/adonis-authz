@@ -68,6 +68,8 @@ export async function buildRelationsManager(config: AuthorizationConfig): Promis
     // L-2 · puerta 2: el flag de relaciones manda; si no está, el del raíz.
     requireTransactionalWrites: relations.requireTransactionalWrites ?? config.requireTransactionalWrites,
     driverName: driverKey,
+    // E3b · 2.5.3: la MISMA reserva de la autoridad que el motor de roles (la barrera del freeze de relaciones).
+    writeAuthorityPool: config.writeAuthorityPool,
   })
 }
 
