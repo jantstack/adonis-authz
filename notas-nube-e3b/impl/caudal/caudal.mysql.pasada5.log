@@ -1,0 +1,31 @@
+# pasada 5 · motor mysql · orden de r 8,2,4
+[suite] motor SQL: mysql (authz_test_e861efce)
+CAUDAL {"engine":"mysql","kind":"burst","op":"grant","n":5,"r":8,"samples":25,"p50":9.14645500000006,"p95":11.227705000000014,"p99":11.228742000000011,"fivexx":0,"errors":[],"maxReserve":5,"maxPrimary":5}
+CAUDAL {"engine":"mysql","kind":"burst","op":"grant","n":5,"r":2,"samples":25,"p50":8.994735999999875,"p95":15.129865999999993,"p99":17.789621000000125,"fivexx":0,"errors":[],"maxReserve":2,"maxPrimary":5}
+CAUDAL {"engine":"mysql","kind":"burst","op":"grant","n":5,"r":4,"samples":25,"p50":7.74703999999997,"p95":9.969494999999824,"p99":10.00572000000011,"fivexx":0,"errors":[],"maxReserve":4,"maxPrimary":5}
+CAUDAL {"engine":"mysql","kind":"burst","op":"grant","n":10,"r":8,"samples":50,"p50":12.920935999999983,"p95":23.388292999999976,"p99":23.76587399999994,"fivexx":0,"errors":[],"maxReserve":8,"maxPrimary":10}
+CAUDAL {"engine":"mysql","kind":"burst","op":"grant","n":10,"r":2,"samples":50,"p50":9.41003999999998,"p95":12.62529799999993,"p99":13.247442000000092,"fivexx":0,"errors":[],"maxReserve":2,"maxPrimary":10}
+CAUDAL {"engine":"mysql","kind":"burst","op":"grant","n":10,"r":4,"samples":50,"p50":12.979277000000138,"p95":15.503255000000081,"p99":15.56892700000003,"fivexx":0,"errors":[],"maxReserve":4,"maxPrimary":10}
+CAUDAL {"engine":"mysql","kind":"burst","op":"grant","n":20,"r":8,"samples":100,"p50":35.44044900000017,"p95":43.97341299999971,"p99":45.0681340000001,"fivexx":0,"errors":[],"maxReserve":8,"maxPrimary":20}
+CAUDAL {"engine":"mysql","kind":"burst","op":"grant","n":20,"r":2,"samples":100,"p50":17.838944999999967,"p95":34.58031399999982,"p99":34.89576500000021,"fivexx":0,"errors":[],"maxReserve":2,"maxPrimary":20}
+CAUDAL {"engine":"mysql","kind":"burst","op":"grant","n":20,"r":4,"samples":100,"p50":19.094742000000224,"p95":28.40672100000029,"p99":28.56389500000023,"fivexx":0,"errors":[],"maxReserve":4,"maxPrimary":20}
+✔CAUDAL {"engine":"mysql","kind":"burst","op":"relate","n":5,"r":8,"samples":25,"p50":5.746094000000085,"p95":6.943911999999727,"p99":7.04074300000002,"fivexx":0,"errors":[],"maxReserve":5,"maxPrimary":5}
+CAUDAL {"engine":"mysql","kind":"burst","op":"relate","n":5,"r":2,"samples":25,"p50":6.372882000000118,"p95":8.776263000000199,"p99":8.787359999999808,"fivexx":0,"errors":[],"maxReserve":2,"maxPrimary":5}
+CAUDAL {"engine":"mysql","kind":"burst","op":"relate","n":5,"r":4,"samples":25,"p50":6.725200000000314,"p95":9.11431999999968,"p99":9.150238000000172,"fivexx":0,"errors":[],"maxReserve":4,"maxPrimary":5}
+CAUDAL {"engine":"mysql","kind":"burst","op":"relate","n":10,"r":8,"samples":50,"p50":12.293668000000253,"p95":20.158457999999882,"p99":20.189649000000372,"fivexx":0,"errors":[],"maxReserve":8,"maxPrimary":10}
+CAUDAL {"engine":"mysql","kind":"burst","op":"relate","n":10,"r":2,"samples":50,"p50":10.118839999999636,"p95":14.65420899999981,"p99":15.142585000000054,"fivexx":0,"errors":[],"maxReserve":2,"maxPrimary":10}
+CAUDAL {"engine":"mysql","kind":"burst","op":"relate","n":10,"r":4,"samples":50,"p50":10.080136999999922,"p95":19.27319200000011,"p99":19.59403599999996,"fivexx":0,"errors":[],"maxReserve":4,"maxPrimary":10}
+CAUDAL {"engine":"mysql","kind":"burst","op":"relate","n":20,"r":8,"samples":100,"p50":15.168029000000388,"p95":33.744766000000254,"p99":34.49828600000001,"fivexx":0,"errors":[],"maxReserve":8,"maxPrimary":20}
+CAUDAL {"engine":"mysql","kind":"burst","op":"relate","n":20,"r":2,"samples":100,"p50":14.501874000000043,"p95":26.676147000000128,"p99":27.657979999999952,"fivexx":0,"errors":[],"maxReserve":2,"maxPrimary":20}
+CAUDAL {"engine":"mysql","kind":"burst","op":"relate","n":20,"r":4,"samples":100,"p50":13.472825999999714,"p95":29.37575599999991,"p99":29.747483999999986,"fivexx":0,"errors":[],"maxReserve":4,"maxPrimary":20}
+✔CAUDAL {"engine":"mysql","kind":"authorize","variant":"off","samples":200,"p50":1.7107820000001084,"p95":2.48967200000061,"p99":2.9029740000005404}
+CAUDAL {"engine":"mysql","kind":"authorize","variant":"on-r2","samples":200,"p50":1.6960339999995995,"p95":2.4948110000004817,"p99":2.6852689999996073}
+CAUDAL {"engine":"mysql","kind":"authorize","variant":"on-r4","samples":200,"p50":1.7249940000001516,"p95":2.606388000000152,"p99":2.946455999999671}
+✔[suite] base destruida: authz_test_e861efce
+
+
+ PASSED 
+
+Tests  3 passed (3)
+ Time  4s
+exit=0

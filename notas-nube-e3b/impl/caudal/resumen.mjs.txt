@@ -1,0 +1,33 @@
+import { readFileSync } from 'node:fs'
+const D = 'notas-nube-e3b/impl/caudal'
+const file = (e, p) => (p === 1 ? `${D}/caudal.${e}.log` : `${D}/caudal.${e}.pasada${p}.log`)
+const orders = { 1: '2-4-8', 2: '2-4-8', 3: '8-4-2', 4: '4-8-2', 5: '8-2-4', 6: '4-2-8' }
+const med = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }
+const f = (x) => x.toFixed(2).replace('.', ',')
+const rows = {}
+const fives = {}
+const auth = {}
+for (const e of ['pg', 'mysql']) for (let p = 1; p <= 6; p++) {
+  const lines = readFileSync(file(e, p), 'utf8').split('\n').filter((l) => l.includes('CAUDAL ')).map((l) => JSON.parse(l.slice(l.indexOf('CAUDAL ') + 7)))
+  fives[`${e}${p}`] = lines.filter((l) => l.kind === 'burst').reduce((a, l) => a + l.fivexx + l.errors.length * 0, 0)
+  const errs = lines.filter((l) => l.kind === 'burst').reduce((a, l) => a + l.errors.length, 0)
+  fives[`${e}${p}`] = `${fives[`${e}${p}`]} 5xx (${errs} errores) en ${lines.filter((l) => l.kind === 'burst').length} celdas`
+  const a = Object.fromEntries(lines.filter((l) => l.kind === 'authorize').map((l) => [l.variant, l.p95]))
+  auth[`${e}${p}`] = a
+  for (const l of lines.filter((l) => l.kind === 'burst' && l.n === 20)) ((rows[`${e}|${l.op}`] ??= {})[l.r] ??= []).push(l.p95)
+}
+let out = `# E3b · caudal · resumen de las seis pasadas (N = 20)\n\nGenerado de \`caudal.<motor>.log\` (pasada 1, orden 2-4-8) y \`caudal.<motor>.pasada<2..6>.log\` (órdenes ${[2,3,4,5,6].map((p) => orders[p]).join(', ')}). Regla declarada antes en \`impl/04-pregunta-caudal.md\`: por celda, mediana de los 6 p95; r vale si mediana(r) ≤ 1,2 × mediana(8) y < 1000 ms. Solo datos: el tamaño no se decide aquí.\n\n`
+out += `| Celda | r | p95 de las pasadas 1–6 (ms) | mediana | umbral 1,2 × mediana(8) | vale |\n|---|---|---|---|---|---|\n`
+for (const [cell, byR] of Object.entries(rows)) {
+  const thr = 1.2 * med(byR[8])
+  for (const r of [2, 4, 8]) {
+    const m = med(byR[r])
+    out += `| ${cell.replace('|', ' · ').replace('pg', 'PG').replace('mysql', 'MySQL')} | ${r} | ${byR[r].map(f).join(' · ')} | ${f(m)} | ${r === 8 ? '—' : f(thr)} | ${r === 8 ? '—' : m <= thr && m < 1000 ? 'sí' : '**no**'} |\n`
+  }
+}
+out += `\n## 5xx y control de \`authorize\` (p95 en ms; % frente a apagada) por pasada\n\n| Motor | Pasada | Orden de r | 5xx | apagada | r = 2 | r = 4 |\n|---|---|---|---|---|---|---|\n`
+for (const e of ['pg', 'mysql']) for (let p = 1; p <= 6; p++) {
+  const a = auth[`${e}${p}`]; const pc = (x) => `${(((x / a.off) - 1) * 100).toFixed(1).replace('.', ',')} %`
+  out += `| ${e === 'pg' ? 'PG' : 'MySQL'} | ${p} | ${orders[p]} | ${fives[`${e}${p}`]} | ${a.off.toFixed(3).replace('.', ',')} | ${a['on-r2'].toFixed(3).replace('.', ',')} (${pc(a['on-r2'])}) | ${a['on-r4'].toFixed(3).replace('.', ',')} (${pc(a['on-r4'])}) |\n`
+}
+console.log(out)

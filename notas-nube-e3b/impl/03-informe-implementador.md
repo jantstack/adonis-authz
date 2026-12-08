@@ -332,3 +332,47 @@ resultado).
 **Estado al parar:** C1–C5 commiteados y verdes (salvo P13 por plazo en MySQL, PROVISIONAL); C6 (versión 2.5.3,
 CHANGELOG con la línea del tamaño medido) **no hecho**; las puertas finales (guard-mutants en las dos patas, flag-mutants,
 purity, build, guardia de superficie) **no ejecutadas** sobre el estado final, porque dependen de C6.
+
+## Tras la parada · repetición de la medida de caudal y puertas sobre C5 (encargo del coordinador, `impl/04`)
+
+Modelo: opus (Claude Opus 5.5). C6 **no** se hizo.
+
+### Repetición de la medida [E]
+
+- Regla fijada de antemano en `impl/04-pregunta-caudal.md`. Se corrió la MISMA medida 5 pasadas más por motor (PG y
+  MySQL), todas en serie y con nada más de este trabajo a la vez.
+- Orden de r por pasada: 2-4-8, 8-4-2, 4-8-2, 8-2-4, 4-2-8. La pasada 1 es la original, sin tocar.
+- Logs: `impl/caudal/caudal.<motor>.pasada<2..6>.log`. Tabla completa: `impl/caudal/resumen.md`.
+- Única diferencia del spec: `RS` lee el orden de `E3B_R_ORDER`. El spec temporal se borró al acabar.
+- **0 respuestas 5xx (0 errores) en las 12 pasadas × 18 celdas.**
+- Medianas de los 6 p95 a N = 20 (ms):
+
+  | Celda | r = 2 | r = 4 | r = 8 | umbral 1,2 × mediana(8) |
+  |---|---|---|---|---|
+  | PG · grant | 23,70 | 24,00 | 25,49 | 30,59 |
+  | PG · relate | 22,84 | 22,06 | 21,08 | 25,30 |
+  | MySQL · grant | 31,99 | 28,71 | 26,67 | 32,00 |
+  | MySQL · relate | 27,78 | 28,55 | 30,13 | 36,15 |
+
+- **Con la regla de `impl/04`, r = 2 y r = 4 valen en las cuatro celdas.**
+- Margen de MySQL · grant con r = 2: **0,01 ms** (31,99 frente a 32,00). Pasa por la letra, pero está dentro del ruido.
+- Dispersión: en una misma celda y con la misma r, el p95 varía hasta ×2,6 entre pasadas.
+- Control de `authorize` en las 12 pasadas: entre −3,2 % y +4,7 %; todas ≤ 5 %. El peor: MySQL, pasada 5, r = 4, +4,7 %.
+- No se decide el tamaño aquí.
+
+### Puertas sobre el árbol de C5 (`01f2647` + notas) [E]
+
+| Puerta | Resultado |
+|---|---|
+| `check:guard-mutants` (`:memory:`, filtrado) | 505 muertos / 505, 0 vivos |
+| `check:guard-mutants -- --db sqlite-file` (filtrado) | 505 muertos / 505, 0 vivos |
+| `check:flag-mutants` | 47 muertos / 47, 0 vivos, 1 pendiente (2.6, preexistente); VERDE |
+| `check:purity` | verde |
+| `build` | exit 0 |
+| `typecheck` | limpio |
+| guardia de superficie (`tests/guard_surface.spec.ts`, `:memory:`) | 300 / 300 |
+
+- Nada quedó rojo.
+- No se corrió `check:guard-mutants --full` (el modo completo).
+- `git status` queda limpio tras `build`.
+- Ningún proceso de test vivo (`ps`).
