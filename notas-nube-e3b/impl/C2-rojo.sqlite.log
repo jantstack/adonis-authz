@@ -1,0 +1,332 @@
+[suite] motor SQL: sqlite (:memory:)
+✔✔✔✖✖✖✖✖✖✖✖✖✖✖[suite] base destruida: :memory:
+
+ ERRORS 
+
+❯ E3b · CA-13(c, d) · la derivación de la config de la reserva (pura, sin base) / (d) el pool efectivo es min: 0, max, acquireTimeoutMillis y el afterCreate del origen (===); el resto del pool y de la raíz se conserva
+
+[31mℹ Error: E3b · C2: sin implementar[39m
+
+ ⁃ at deriveWriteAuthorityConfig [33m(src/shared/write_authority_pool.ts:12:9)[39m
+
+   [2m 7[22m [2m┃[22m  }
+   [2m 8[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteAuthorityPoolFrom[0m(_option[34m:[0m unknown[34m,[0m _freezeTimeoutMs[34m:[0m unknown[34m,[0m _database[34m?:[0m unknown)[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m {
+   [2m 9[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m10[22m [2m┃[22m  }
+   [2m11[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityConfig[0m(_origin[34m: any[0m[34m,[0m _lane[34m:[0m { max[34m: number[0m; acquireTimeoutMs[34m: number[0m }[34m,[0m _originName[34m?:[0m string)[34m: any[0m {
+ [41m❯ 12 ┃    throw new Error('E3b · C2: sin implementar')[49m
+   [2m13[22m [2m┃[22m  }
+   [2m14[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteLaneConnection[0m(_lane[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m)[34m: string[0m [34m|[0m [33mundefined[0m {
+   [2m15[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m16[22m [2m┃[22m  }
+   [2m17[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityOnResolve[0m(_config[34m: any[0m)[34m: void[0m {
+
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:147:21)[39m
+ ⁃ at #runTest [33m(node_modules/@japa/core/build/index.js:634:121)[39m
+ ⁃ at #wrapRegressionTest [33m(node_modules/@japa/core/build/index.js:670:118)[39m
+ ⁃ at #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:102)[39m
+ ⁃ at #wrapTestInRetries [33m(node_modules/@japa/core/build/index.js:686:66)[39m
+ ⁃ at TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:33)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+[1/11]─
+
+❯ E3b · CA-13(c, d) · la derivación de la config de la reserva (pura, sin base) / (b, puro) con replicas: la conexión de escritura fusionada sobre la principal (o tal cual si es cadena), el pool de replicas.write fusionado, y la config SIN replicas
+
+[31mℹ Error: E3b · C2: sin implementar[39m
+
+ ⁃ at deriveWriteAuthorityConfig [33m(src/shared/write_authority_pool.ts:12:9)[39m
+
+   [2m 7[22m [2m┃[22m  }
+   [2m 8[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteAuthorityPoolFrom[0m(_option[34m:[0m unknown[34m,[0m _freezeTimeoutMs[34m:[0m unknown[34m,[0m _database[34m?:[0m unknown)[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m {
+   [2m 9[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m10[22m [2m┃[22m  }
+   [2m11[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityConfig[0m(_origin[34m: any[0m[34m,[0m _lane[34m:[0m { max[34m: number[0m; acquireTimeoutMs[34m: number[0m }[34m,[0m _originName[34m?:[0m string)[34m: any[0m {
+ [41m❯ 12 ┃    throw new Error('E3b · C2: sin implementar')[49m
+   [2m13[22m [2m┃[22m  }
+   [2m14[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteLaneConnection[0m(_lane[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m)[34m: string[0m [34m|[0m [33mundefined[0m {
+   [2m15[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m16[22m [2m┃[22m  }
+   [2m17[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityOnResolve[0m(_config[34m: any[0m)[34m: void[0m {
+
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:166:21)[39m
+ ⁃ at #runTest [33m(node_modules/@japa/core/build/index.js:634:121)[39m
+ ⁃ at #wrapRegressionTest [33m(node_modules/@japa/core/build/index.js:670:118)[39m
+ ⁃ at #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:102)[39m
+ ⁃ at #wrapTestInRetries [33m(node_modules/@japa/core/build/index.js:686:66)[39m
+ ⁃ at TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:33)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+[2/11]─
+
+❯ E3b · CA-13(c, d) · la derivación de la config de la reserva (pura, sin base) / (c) la config de origen sale INTACTA (deepEqual antes y después, funciones por referencia; también congelada) y el nombre de la reserva no lleva usuario, contraseña, host ni base
+
+[31mℹ Error: E3b · C2: sin implementar[39m
+
+ ⁃ at deriveWriteAuthorityConfig [33m(src/shared/write_authority_pool.ts:12:9)[39m
+
+   [2m 7[22m [2m┃[22m  }
+   [2m 8[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteAuthorityPoolFrom[0m(_option[34m:[0m unknown[34m,[0m _freezeTimeoutMs[34m:[0m unknown[34m,[0m _database[34m?:[0m unknown)[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m {
+   [2m 9[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m10[22m [2m┃[22m  }
+   [2m11[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityConfig[0m(_origin[34m: any[0m[34m,[0m _lane[34m:[0m { max[34m: number[0m; acquireTimeoutMs[34m: number[0m }[34m,[0m _originName[34m?:[0m string)[34m: any[0m {
+ [41m❯ 12 ┃    throw new Error('E3b · C2: sin implementar')[49m
+   [2m13[22m [2m┃[22m  }
+   [2m14[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteLaneConnection[0m(_lane[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m)[34m: string[0m [34m|[0m [33mundefined[0m {
+   [2m15[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m16[22m [2m┃[22m  }
+   [2m17[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityOnResolve[0m(_config[34m: any[0m)[34m: void[0m {
+
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:185:5)[39m
+ ⁃ at #runTest [33m(node_modules/@japa/core/build/index.js:634:121)[39m
+ ⁃ at #wrapRegressionTest [33m(node_modules/@japa/core/build/index.js:670:118)[39m
+ ⁃ at #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:102)[39m
+ ⁃ at #wrapTestInRetries [33m(node_modules/@japa/core/build/index.js:686:66)[39m
+ ⁃ at TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:33)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+[3/11]─
+
+❯ E3b · CA-15(a) · :memory: por lista blanca (pura, sin base) / SQLite solo con un fichero: :memory: en cualquier forma, vacío, sin nombre, cadena o función ⇒ 500 E_AUTHZ_CONFIG; un fichero (también «memory» o mode=rw) y pg/mysql2 se aceptan
+
+  Comparing two different types of values. Expected string but received undefined.
+
+[31mℹ AssertionError: sqlite · filename ":memory:": E3b · C2: sin implementar: expected undefined to equal 'E_AUTHZ_CONFIG'[39m
+
+ ⁃ at Assert.equal [33m(node_modules/@japa/assert/build/index.js:69:19)[39m
+ ⁃ at assertReserveRejected [33m(tests/write_authority_pool.spec.ts:121:10)[39m
+
+   [2m116[22m [2m┃[22m      [35mfn[0m()
+   [2m117[22m [2m┃[22m    } [31mcatch[0m (error) {
+   [2m118[22m [2m┃[22m      caught [34m=[0m error
+   [2m119[22m [2m┃[22m    }
+   [2m120[22m [2m┃[22m    assert[34m.[0m[35misNotNull[0m(caught[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: tenía que ser 500 E_AUTHZ_CONFIG`[0m)
+ [41m❯ 121 ┃    assert.equal(caught?.code, 'E_AUTHZ_CONFIG', `${label}: ${caught?.message}`)[49m
+   [2m122[22m [2m┃[22m    assert[34m.[0m[35mequal[0m(caught[34m?.[0mstatus[34m,[0m [33m500[0m[34m,[0m label)
+   [2m123[22m [2m┃[22m    assert[34m.[0m[35minclude[0m(caught[34m.[0mmessage[34m,[0m [32m'writeAuthorityPool'[0m[34m,[0m label)
+   [2m124[22m [2m┃[22m    [31mif[0m (origin [34m!==[0m [33mundefined[0m) assert[34m.[0m[35minclude[0m(caught[34m.[0mmessage[34m,[0m [32m`'[0m[31m${[0morigin[31m}[0m[32m'`[0m[34m,[0m [32m`[0m[31m${[0mlabel[31m}[0m[32m: nombra el origen`[0m)
+   [2m125[22m [2m┃[22m    [31mreturn[0m caught
+   [2m126[22m [2m┃[22m  }
+
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:218:7)[39m
+ ⁃ at #runTest [33m(node_modules/@japa/core/build/index.js:634:121)[39m
+ ⁃ at #wrapRegressionTest [33m(node_modules/@japa/core/build/index.js:670:118)[39m
+ ⁃ at #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:102)[39m
+ ⁃ at #wrapTestInRetries [33m(node_modules/@japa/core/build/index.js:686:66)[39m
+ ⁃ at TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:33)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+[4/11]─
+
+❯ E3b · CA-18 · el defecto de acquireTimeoutMs (calculado, nunca escrito en el config) / sin opción no hay reserva; el defecto es floor(0,8 × min(freezeTimeoutMs ?? 5000, 5000)): 4000 por defecto, 800 con freezeTimeoutMs 1000, 4000 con 8000; un valor explícito se guarda como explícito
+
+[31mℹ Error: E3b · C2: sin implementar[39m
+
+ ⁃ at writeAuthorityPoolFrom [33m(src/shared/write_authority_pool.ts:9:9)[39m
+
+   [2m 4[22m [2m┃[22m    [31mreadonly[0m max[34m: number[0m [34m=[0m [33m0[0m
+   [2m 5[22m [2m┃[22m    [31mreadonly[0m acquireTimeoutMs[34m: number[0m [34m=[0m [33m0[0m
+   [2m 6[22m [2m┃[22m    [31mreadonly[0m explicitAcquire[34m: boolean[0m [34m=[0m [36mfalse[0m
+   [2m 7[22m [2m┃[22m  }
+   [2m 8[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteAuthorityPoolFrom[0m(_option[34m:[0m unknown[34m,[0m _freezeTimeoutMs[34m:[0m unknown[34m,[0m _database[34m?:[0m unknown)[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m {
+ [41m❯  9 ┃    throw new Error('E3b · C2: sin implementar')[49m
+   [2m10[22m [2m┃[22m  }
+   [2m11[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityConfig[0m(_origin[34m: any[0m[34m,[0m _lane[34m:[0m { max[34m: number[0m; acquireTimeoutMs[34m: number[0m }[34m,[0m _originName[34m?:[0m string)[34m: any[0m {
+   [2m12[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m13[22m [2m┃[22m  }
+   [2m14[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteLaneConnection[0m(_lane[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m)[34m: string[0m [34m|[0m [33mundefined[0m {
+
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:238:24)[39m
+ ⁃ at #runTest [33m(node_modules/@japa/core/build/index.js:634:121)[39m
+ ⁃ at #wrapRegressionTest [33m(node_modules/@japa/core/build/index.js:670:118)[39m
+ ⁃ at #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:102)[39m
+ ⁃ at #wrapTestInRetries [33m(node_modules/@japa/core/build/index.js:686:66)[39m
+ ⁃ at TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:33)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+[5/11]─
+
+❯ E3b · CA-10 · la identidad de la reserva por nombre (writeLaneConnection, sin escribir) / nombre <origen>~authz-write-authority~<n> registrado en Lucid con la config derivada; el mismo carril (o otro con la misma clave) da el mismo nombre; con otro max, otra reserva y UN aviso
+
+[31mℹ Error: E3b · C2: sin implementar[39m
+
+ ⁃ at writeLaneConnection [33m(src/shared/write_authority_pool.ts:15:9)[39m
+
+   [2m10[22m [2m┃[22m  }
+   [2m11[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityConfig[0m(_origin[34m: any[0m[34m,[0m _lane[34m:[0m { max[34m: number[0m; acquireTimeoutMs[34m: number[0m }[34m,[0m _originName[34m?:[0m string)[34m: any[0m {
+   [2m12[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m13[22m [2m┃[22m  }
+   [2m14[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteLaneConnection[0m(_lane[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m)[34m: string[0m [34m|[0m [33mundefined[0m {
+ [41m❯ 15 ┃    throw new Error('E3b · C2: sin implementar')[49m
+   [2m16[22m [2m┃[22m  }
+   [2m17[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityOnResolve[0m(_config[34m: any[0m)[34m: void[0m {
+   [2m18[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m19[22m [2m┃[22m  }
+   [2m20[22m [2m┃[22m  
+
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:259:26)[39m
+ ⁃ at withFilePrimary [33m(tests/helpers/write_authority.ts:123:18)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:258:11)[39m
+ ⁃ at #runTest [33m(node_modules/@japa/core/build/index.js:634:121)[39m
+ ⁃ at #wrapRegressionTest [33m(node_modules/@japa/core/build/index.js:670:118)[39m
+ ⁃ at #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:102)[39m
+ ⁃ at #wrapTestInRetries [33m(node_modules/@japa/core/build/index.js:686:66)[39m
+ ⁃ at TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:33)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+[6/11]─
+
+❯ E3b · CA-10 · la identidad de la reserva por nombre (writeLaneConnection, sin escribir) / (e) un consumidor ya registró <origen>~authz-write-authority~0 apuntando a otra base: la reserva toma otro nombre y su config es la del origen
+
+[31mℹ Error: E3b · C2: sin implementar[39m
+
+ ⁃ at writeAuthorityPoolFrom [33m(src/shared/write_authority_pool.ts:9:9)[39m
+
+   [2m 4[22m [2m┃[22m    [31mreadonly[0m max[34m: number[0m [34m=[0m [33m0[0m
+   [2m 5[22m [2m┃[22m    [31mreadonly[0m acquireTimeoutMs[34m: number[0m [34m=[0m [33m0[0m
+   [2m 6[22m [2m┃[22m    [31mreadonly[0m explicitAcquire[34m: boolean[0m [34m=[0m [36mfalse[0m
+   [2m 7[22m [2m┃[22m  }
+   [2m 8[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteAuthorityPoolFrom[0m(_option[34m:[0m unknown[34m,[0m _freezeTimeoutMs[34m:[0m unknown[34m,[0m _database[34m?:[0m unknown)[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m {
+ [41m❯  9 ┃    throw new Error('E3b · C2: sin implementar')[49m
+   [2m10[22m [2m┃[22m  }
+   [2m11[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityConfig[0m(_origin[34m: any[0m[34m,[0m _lane[34m:[0m { max[34m: number[0m; acquireTimeoutMs[34m: number[0m }[34m,[0m _originName[34m?:[0m string)[34m: any[0m {
+   [2m12[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m13[22m [2m┃[22m  }
+   [2m14[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteLaneConnection[0m(_lane[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m)[34m: string[0m [34m|[0m [33mundefined[0m {
+
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:290:40)[39m
+ ⁃ at withFilePrimary [33m(tests/helpers/write_authority.ts:123:18)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:286:11)[39m
+ ⁃ at #runTest [33m(node_modules/@japa/core/build/index.js:634:121)[39m
+ ⁃ at #wrapRegressionTest [33m(node_modules/@japa/core/build/index.js:670:118)[39m
+ ⁃ at #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:102)[39m
+ ⁃ at #wrapTestInRetries [33m(node_modules/@japa/core/build/index.js:686:66)[39m
+ ⁃ at TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:33)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+[7/11]─
+
+❯ E3b · CA-10 · la identidad de la reserva por nombre (writeLaneConnection, sin escribir) / (a, b) patch() del origen, o release + add con otra base: se RE-DERIVA (nombre nuevo, config nueva) y la reserva vieja se cierra y se suelta
+
+[31mℹ Error: E3b · C2: sin implementar[39m
+
+ ⁃ at writeAuthorityPoolFrom [33m(src/shared/write_authority_pool.ts:9:9)[39m
+
+   [2m 4[22m [2m┃[22m    [31mreadonly[0m max[34m: number[0m [34m=[0m [33m0[0m
+   [2m 5[22m [2m┃[22m    [31mreadonly[0m acquireTimeoutMs[34m: number[0m [34m=[0m [33m0[0m
+   [2m 6[22m [2m┃[22m    [31mreadonly[0m explicitAcquire[34m: boolean[0m [34m=[0m [36mfalse[0m
+   [2m 7[22m [2m┃[22m  }
+   [2m 8[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteAuthorityPoolFrom[0m(_option[34m:[0m unknown[34m,[0m _freezeTimeoutMs[34m:[0m unknown[34m,[0m _database[34m?:[0m unknown)[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m {
+ [41m❯  9 ┃    throw new Error('E3b · C2: sin implementar')[49m
+   [2m10[22m [2m┃[22m  }
+   [2m11[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityConfig[0m(_origin[34m: any[0m[34m,[0m _lane[34m:[0m { max[34m: number[0m; acquireTimeoutMs[34m: number[0m }[34m,[0m _originName[34m?:[0m string)[34m: any[0m {
+   [2m12[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m13[22m [2m┃[22m  }
+   [2m14[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteLaneConnection[0m(_lane[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m)[34m: string[0m [34m|[0m [33mundefined[0m {
+
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:300:20)[39m
+ ⁃ at withFilePrimary [33m(tests/helpers/write_authority.ts:123:18)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:298:11)[39m
+ ⁃ at #runTest [33m(node_modules/@japa/core/build/index.js:634:121)[39m
+ ⁃ at #wrapRegressionTest [33m(node_modules/@japa/core/build/index.js:670:118)[39m
+ ⁃ at #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:102)[39m
+ ⁃ at #wrapTestInRetries [33m(node_modules/@japa/core/build/index.js:686:66)[39m
+ ⁃ at TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:33)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+[8/11]─
+
+❯ E3b · CA-10 · la identidad de la reserva por nombre (writeLaneConnection, sin escribir) / (c) el origen se RE-LEE en cada uso: cambiar db.primaryConnectionName da una reserva del nuevo origen
+
+[31mℹ Error: E3b · C2: sin implementar[39m
+
+ ⁃ at writeAuthorityPoolFrom [33m(src/shared/write_authority_pool.ts:9:9)[39m
+
+   [2m 4[22m [2m┃[22m    [31mreadonly[0m max[34m: number[0m [34m=[0m [33m0[0m
+   [2m 5[22m [2m┃[22m    [31mreadonly[0m acquireTimeoutMs[34m: number[0m [34m=[0m [33m0[0m
+   [2m 6[22m [2m┃[22m    [31mreadonly[0m explicitAcquire[34m: boolean[0m [34m=[0m [36mfalse[0m
+   [2m 7[22m [2m┃[22m  }
+   [2m 8[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteAuthorityPoolFrom[0m(_option[34m:[0m unknown[34m,[0m _freezeTimeoutMs[34m:[0m unknown[34m,[0m _database[34m?:[0m unknown)[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m {
+ [41m❯  9 ┃    throw new Error('E3b · C2: sin implementar')[49m
+   [2m10[22m [2m┃[22m  }
+   [2m11[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityConfig[0m(_origin[34m: any[0m[34m,[0m _lane[34m:[0m { max[34m: number[0m; acquireTimeoutMs[34m: number[0m }[34m,[0m _originName[34m?:[0m string)[34m: any[0m {
+   [2m12[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m13[22m [2m┃[22m  }
+   [2m14[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteLaneConnection[0m(_lane[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m)[34m: string[0m [34m|[0m [33mundefined[0m {
+
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:322:20)[39m
+ ⁃ at withFilePrimary [33m(tests/helpers/write_authority.ts:123:18)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:321:11)[39m
+ ⁃ at #runTest [33m(node_modules/@japa/core/build/index.js:634:121)[39m
+ ⁃ at #wrapRegressionTest [33m(node_modules/@japa/core/build/index.js:670:118)[39m
+ ⁃ at #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:102)[39m
+ ⁃ at #wrapTestInRetries [33m(node_modules/@japa/core/build/index.js:686:66)[39m
+ ⁃ at TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:33)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+[9/11]─
+
+❯ E3b · CA-10 · la identidad de la reserva por nombre (writeLaneConnection, sin escribir) / CA-11 (nombre) · el origen soltado o la reserva soltada por otro ⇒ 500 E_AUTHZ_CONFIG que nombra el origen y la opción, sin caer al pool general
+
+[31mℹ Error: E3b · C2: sin implementar[39m
+
+ ⁃ at writeAuthorityPoolFrom [33m(src/shared/write_authority_pool.ts:9:9)[39m
+
+   [2m 4[22m [2m┃[22m    [31mreadonly[0m max[34m: number[0m [34m=[0m [33m0[0m
+   [2m 5[22m [2m┃[22m    [31mreadonly[0m acquireTimeoutMs[34m: number[0m [34m=[0m [33m0[0m
+   [2m 6[22m [2m┃[22m    [31mreadonly[0m explicitAcquire[34m: boolean[0m [34m=[0m [36mfalse[0m
+   [2m 7[22m [2m┃[22m  }
+   [2m 8[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteAuthorityPoolFrom[0m(_option[34m:[0m unknown[34m,[0m _freezeTimeoutMs[34m:[0m unknown[34m,[0m _database[34m?:[0m unknown)[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m {
+ [41m❯  9 ┃    throw new Error('E3b · C2: sin implementar')[49m
+   [2m10[22m [2m┃[22m  }
+   [2m11[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mderiveWriteAuthorityConfig[0m(_origin[34m: any[0m[34m,[0m _lane[34m:[0m { max[34m: number[0m; acquireTimeoutMs[34m: number[0m }[34m,[0m _originName[34m?:[0m string)[34m: any[0m {
+   [2m12[22m [2m┃[22m    [31mthrow[0m [31mnew[0m [33mError[0m([32m'E3b · C2: sin implementar'[0m)
+   [2m13[22m [2m┃[22m  }
+   [2m14[22m [2m┃[22m  [31mexport[0m [31mfunction[0m [35mwriteLaneConnection[0m(_lane[34m:[0m [33mWriteAuthorityPool[0m [34m|[0m [33mundefined[0m)[34m: string[0m [34m|[0m [33mundefined[0m {
+
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:336:20)[39m
+ ⁃ at withFilePrimary [33m(tests/helpers/write_authority.ts:123:18)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:334:11)[39m
+ ⁃ at #runTest [33m(node_modules/@japa/core/build/index.js:634:121)[39m
+ ⁃ at #wrapRegressionTest [33m(node_modules/@japa/core/build/index.js:670:118)[39m
+ ⁃ at #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:102)[39m
+ ⁃ at #wrapTestInRetries [33m(node_modules/@japa/core/build/index.js:686:66)[39m
+ ⁃ at TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:33)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+[10/11]─
+
+❯ E3b · CA-10 · la identidad de la reserva por nombre (writeLaneConnection, sin escribir) / CA-15(b) · el contenedor deriva al resolver authz.manager SOLO con la opción: apagada no cambia db.manager.connections; encendida, en :memory: es 500 E_AUTHZ_CONFIG y en un motor de fichero o servidor registra UNA reserva sin conectarla
+
+  Comparing two different types of values. Expected string but received undefined.
+
+[31mℹ AssertionError: undefined: expected undefined to equal 'E_AUTHZ_CONFIG'[39m
+
+ ⁃ at Assert.equal [33m(node_modules/@japa/assert/build/index.js:69:19)[39m
+ ⁃ at Object.executor [33m(tests/write_authority_pool.spec.ts:366:14)[39m
+
+   [2m361[22m [2m┃[22m        [31mtry[0m {
+   [2m362[22m [2m┃[22m          [31mawait[0m [35mresolve[0m([35mbaseConfig[0m({ writeAuthorityPool[34m:[0m { max[34m:[0m [33m2[0m } }))
+   [2m363[22m [2m┃[22m        } [31mcatch[0m (error) {
+   [2m364[22m [2m┃[22m          caught [34m=[0m error
+   [2m365[22m [2m┃[22m        }
+ [41m❯ 366 ┃        assert.equal(caught?.code, 'E_AUTHZ_CONFIG', String(caught?.message))[49m
+   [2m367[22m [2m┃[22m        assert[34m.[0m[35minclude[0m(caught[34m.[0mmessage[34m,[0m [32m'writeAuthorityPool'[0m)
+   [2m368[22m [2m┃[22m        assert[34m.[0m[35minclude[0m(caught[34m.[0mmessage[34m,[0m [32m':memory:'[0m)
+   [2m369[22m [2m┃[22m        assert[34m.[0m[35mdeepEqual[0m([35mkeys[0m()[34m,[0m before[34m,[0m [32m':memory: no registra nada'[0m)
+   [2m370[22m [2m┃[22m      } [31melse[0m {
+   [2m371[22m [2m┃[22m        [31mawait[0m [35mresolve[0m([35mbaseConfig[0m({ writeAuthorityPool[34m:[0m { max[34m:[0m [33m2[0m } }))
+
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+ ⁃ at async SuiteRunner.run [33m(node_modules/@japa/core/build/index.js:1100:4)[39m
+ ⁃ at async Suite$1.exec [33m(node_modules/@japa/core/build/index.js:1175:3)[39m
+ ⁃ at async Runner$1.exec [33m(node_modules/@japa/core/build/index.js:427:4)[39m
+[11/11]─
+
+ FAILED 
+
+Tests  3 passed, 11 failed (14)
+ Time  25ms

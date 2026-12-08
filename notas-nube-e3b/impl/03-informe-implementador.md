@@ -15,6 +15,13 @@ coordinador en `3564e4c`): `:memory:` 2371 / 0 / 24 · sqlite-file 2395 / 0 / 24
 |---|---|---|---|---|
 | partida | 2371 / 0 / 24 | 2395 / 0 / 24 | 2518 / 0 / 5 | 2543 / 0 / 5 |
 | C1 | 2375 / 0 / 36 | 2400 / 6 / 29 | 2523 / 8 / 8 | 2548 / 8 / 8 |
+| C2 | 2387 / 0 / 36 | 2412 / 6 / 29 | 2535 / 8 / 8 ¹ | 2560 / 8 / 8 ² |
+
+¹ Primera pasada: 2534 + 1 rojo, P13 (`7.4 · P13 … N=150`, plazo del test); repetida una vez: verde.
+² Primera y segunda pasada: 2559 + 1 rojo, P13 por plazo; tercera: verde. Comprobado [E] que P13 solo, en frío, vence
+el plazo de 2 s igual en el árbol de C1 (worktree temporal, ya quitado) que en el de C2: depende de la velocidad de la
+máquina, no de C2 (el camino de `relate`/`list*` no toca el módulo nuevo). La regla decía «repite una vez»; se repitió
+una segunda vez en MySQL. Declarado.
 
 ## C1 · foto previa, clave sin efecto, tests en rojo
 
@@ -44,3 +51,50 @@ Ficheros: `tests/write_authority_off.spec.ts` + `tests/fixtures/write_authority_
 - Saltos nuevos: `:memory:` 12 (todo `write_authority_burst`: pool 1, la opción da 500); sqlite-file 5 (los de
   `Promise.all` y CA-4: solo PG/MySQL); PG y MySQL 3 (las variantes en serie de sqlite-file).
 - Mutantes: ninguno (C1 no trae código que guardar).
+
+## C2 · derivación e identidad (`0c30df6`)
+
+Ficheros: `src/shared/write_authority_pool.ts` (nuevo, no exportado), `providers/authz_provider.ts` (dos líneas de
+derivación; las líneas 55 y 100, `find` de mutantes, intactas), `tests/fixtures/guard_manifest.ts` (propiedad
+`authority.write-lane`), `tests/guard_surface.spec.ts` (su caso, al final del fichero; `AUTHORITY_SITES` sin fila,
+ALTO-1), `tests/fixtures/guard_mutants.json` (13 mutantes), `tests/helpers/write_authority.ts` (`withFilePrimary`,
+`capturingWarnings`), `tests/write_authority_pool.spec.ts` (11 casos nuevos).
+
+- **Módulo:** `WriteAuthorityPool` (valida con la misma función que `defineConfig`; defecto de `acquireTimeoutMs`
+  `floor(0,8 × min(freezeTimeoutMs ?? 5000, 5000))`, calculado y nunca escrito en la opción), `writeAuthorityPoolFrom`,
+  `writeLaneConnection` (nombre; registro `WeakMap<ConnectionManager, {contador, Map<origen, entrada>}>`; el contador
+  NO se reutiliza, porque la reserva vieja se suelta sin esperar y reusar su nombre la borraría), `deriveWriteAuthorityConfig`
+  (`getWriteConfig` de Lucid más el pool de la reserva; lista blanca de `:memory:`), `deriveWriteAuthorityOnResolve`.
+- **CA verdes en C2 [E]:** CA-10 por nombre ((a, b) como `patch` y `release` + `add` sobre una primaria de fichero; (c);
+  (e); (f) con un aviso), CA-11 por nombre (origen soltado y reserva soltada: 500), CA-13(c, d) y (b) puro, CA-15(a) y
+  (b) (en `:memory:` el contenedor da 500; en los otros motores registra una reserva sin conectar), defecto de CA-18.
+  Siguen con `.fails()` (C3): las ráfagas. CA-10/11 con escrituras, CA-13(a, b) y CA-19 se escriben en C3.
+- **Rojo visto [E]:** con un módulo stub (exportaba las firmas y lanzaba «sin implementar») los 11 casos nuevos salen
+  rojos en `:memory:` y sqlite-file (`impl/C2-rojo.{sqlite,sqlite-file}.log`); después, el módulo real.
+- **Mutantes (13, todos `properties: ['authority.write-lane']`, `drivers: [database, openfga]` con `driversWhy`)
+  [E]:** `check:guard-mutants --only …` 13/13 muertos en `:memory:` y 13/13 en sqlite-file; además, aplicados uno a uno
+  con el motivo del rojo leído (cada uno muere en el assert que le toca, no por un fallo de carga):
+
+  | Mutante | Tipo | Muere en |
+  |---|---|---|
+  | `reserve.fixed-name` | 2 | identidad: un `~0` ajeno ya registrado |
+  | `reserve.no-revalidate` | 2 | identidad: `patch()` no re-deriva |
+  | `reserve.origin-captured` | 2 | identidad: otro `primaryConnectionName` |
+  | `reserve.fallback-general` | 2 | origen soltado: no lanza |
+  | `reserve.on-by-default` | 2 | apagada: hay carril |
+  | `reserve.derive-at-boot-when-off` | 2 | apagada: deriva al resolver (en `:memory:`, 500) |
+  | `reserve.memory-blacklist` | 2 | lista blanca pura (`:MEMORY:`) |
+  | `reserve.drops-afterCreate` | 2 | derivación pura (`afterCreate` ===) |
+  | `reserve.keeps-replicas` | 1 | fuente (y puro) |
+  | `reserve.min-inherited` | 2 → cae primero en fuente | fuente (`min: 0`) y puro |
+  | `reserve.no-acquire-timeout` | 2 → cae primero en fuente | fuente y puro |
+  | `reserve.acquire-le-min` | 2 (ALTO-3) | validación pura (5000 con el defecto) |
+  | `authority.write-lane-keeps-replicas` | 1 | fuente (y puro) |
+
+- `authority.write-lane-no-mode` pasa a C3: su sitio (un cliente del carril en el freeze) nace en C3. La regla de fuente
+  que lo mata («todo `writeLaneConnection(` fuera del módulo es `authorityClient(db, writeLaneConnection(`») ya está y
+  tiene su meta-caso.
+- **Desviación:** C1 se confirmó con `npm run typecheck` en rojo (3 errores de tipo en
+  `tests/write_authority_burst.spec.ts:258`, la trx de CA-5 sin tipo); visto y arreglado en C2 (`const trx: any`). El
+  informe de C1 no lo dijo.
+- typecheck limpio [E]. Ningún assert existente cambiado.
