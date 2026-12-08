@@ -8265,7 +8265,7 @@
       "authority.write-connection"
     ],
     "file": "src/catalog/catalog_cache.ts",
-    "find": "    const authority = authorityClient(db)\n",
+    "find": "    const authority = authorityClient(db, writeLaneConnection(lane))\n",
     "replace": "    const authority = db\n",
     "expectRed": [
       "GS · P · authority.write-connection · toda lectura de AUTORIDAD —la barrera del freeze y sus releídas (readFreezeRow, acquire/renew/release), la versión del catálogo y su carga (readAuthzCatalogVersion, CatalogCache), readLocalRoles, el «¿ya existe?» de grant/deny/revoke/removeDeny sin transacción (writer()) y las lecturas de la outbox de scopes (pending, earlierPending, dead, laterApplied, requeue)— va por la conexión de ESCRITURA (authorityClient: db.connection(nombre, { mode: 'write' })), nunca por db en dual, que con replicas lee la réplica: en el fuente no vuelven db.from/table/query/rawQuery, db.connection sin mode: 'write' ni ?? db en esos sitios, y espiando db.connection ninguna sale en dual"
@@ -8994,5 +8994,149 @@
     ],
     "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
     "note": "E3b · el cliente del carril pedido a db.connection(nombre) sin mode: 'write' (con replicas, dual)"
+  },
+  {
+    "id": "catalog.write-joins-checking",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/catalog/catalog_cache.ts",
+    "find": "      if (!this.#writeChecking) {\n        this.#writeChecking = this.#revalidate(current, lane).finally(() => {\n          this.#writeChecking = null\n        })\n      }\n      return this.#writeChecking\n",
+    "replace": "      if (!this.#checking) {\n        this.#checking = this.#revalidate(current, lane).finally(() => {\n          this.#checking = null\n        })\n      }\n      return this.#checking\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (el memo del catálogo lo usan los dos drivers del paquete y el manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-8 (m1, C2.1): el carril de escritura reusa la comprobación en vuelo del general (#checking)"
+  },
+  {
+    "id": "catalog.write-joins-loading",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/catalog/catalog_cache.ts",
+    "find": "      if (!this.#writeLoading) {\n        this.#writeLoading = this.#load(knownVersion, lane).finally(() => {\n          this.#writeLoading = null\n        })\n      }\n      return this.#writeLoading\n",
+    "replace": "      if (!this.#loading) {\n        this.#loading = this.#load(knownVersion, lane).finally(() => {\n          this.#loading = null\n        })\n      }\n      return this.#loading\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (el memo del catálogo lo usan los dos drivers del paquete y el manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-8 (m2, C2.2): el carril de escritura reusa la carga en vuelo del general (#loading)"
+  },
+  {
+    "id": "catalog.freshview-awaits-general",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/catalog/catalog_cache.ts",
+    "find": "    if (this.#writeLoading) await this.#writeLoading.catch(() => undefined)\n",
+    "replace": "    if (this.#loading) await this.#loading.catch(() => undefined)\n    if (this.#writeLoading) await this.#writeLoading.catch(() => undefined)\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (el memo del catálogo lo usan los dos drivers del paquete y el manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-8 (m3, C2.4): [WRITE_FRESH_VIEW] conserva el await de la carga general"
+  },
+  {
+    "id": "catalog.version-general",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/catalog/catalog_cache.ts",
+    "find": "    const client = authorityClient(db, writeLaneConnection(lane))\n",
+    "replace": "    const client = authorityClient(db)\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (el memo del catálogo lo usan los dos drivers del paquete y el manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-8 (m4): la versión del carril de escritura por el pool general"
+  },
+  {
+    "id": "catalog.install-older",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/catalog/catalog_cache.ts",
+    "find": " && installed.version > dbVersion) {\n",
+    "replace": " && false) {\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (el memo del catálogo lo usan los dos drivers del paquete y el manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-9(a) (m5, C2.5): sin la comparación de versión, una carga lenta instala una foto más vieja"
+  },
+  {
+    "id": "reserve.no-deadline",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/catalog/catalog_cache.ts",
+    "find": "    return withDeadline(promise, this.#timeoutMs, () => new AuthorizationBackendTimeoutError(this.#driver, operation, this.#timeoutMs))\n",
+    "replace": "    return promise\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (el memo del catálogo lo usan los dos drivers del paquete y el manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-20(c): las sentencias del carril del catálogo sin plazo total (la espera de la reserva fuera del plazo)"
+  },
+  {
+    "id": "reserve.authorize-through-reserve",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/catalog/catalog_cache.ts",
+    "find": "    if (!this.#loading) {\n      this.#loading = this.#load(knownVersion).finally(() => {\n",
+    "replace": "    if (this.#writeLoading) return this.#writeLoading\n    if (!this.#loading) {\n      this.#loading = this.#load(knownVersion).finally(() => {\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (el memo del catálogo lo usan los dos drivers del paquete y el manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-16(b) (C2.6): una pregunta sin carril se suma a la carga en vuelo de la reserva"
+  },
+  {
+    "id": "reserve.hold-and-ask",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/catalog/catalog_cache.ts",
+    "find": "    const authority = authorityClient(db, writeLaneConnection(lane))\n",
+    "replace": "    const authority: any = lane === undefined ? authorityClient(db) : await authorityClient(db, writeLaneConnection(lane)).transaction()\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (el memo del catálogo lo usan los dos drivers del paquete y el manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · CA-14: la carga del carril dentro de una transacción de la reserva (retiene una conexión y pide otra)"
   }
 ]

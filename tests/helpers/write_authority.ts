@@ -193,6 +193,59 @@ export async function stealPool(tarn: any): Promise<() => void> {
   }
 }
 
+/**
+ * **Una compuerta en el pool** (C4): las adquisiciones de `tarn` a partir de la `pass`-ésima esperan a `open()` ANTES de
+ * pedir la conexión (no la retienen mientras esperan). Sirve para dejar EN VUELO una carga del carril general después
+ * de que haya leído la versión (`pass = 1`) o entera (`pass = 0`), sin depender de tiempos.
+ */
+export function gatePool(tarn: any, pass = 0): { readonly waiting: number; open(): void } {
+  const original = tarn.acquire
+  let seen = 0
+  let waiting = 0
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  tarn.acquire = function (...args: unknown[]) {
+    if (seen++ < pass) return original.apply(tarn, args)
+    waiting++
+    return { promise: gate.then(() => original.apply(tarn, args).promise), abort() {} }
+  }
+  return {
+    get waiting() {
+      return waiting
+    },
+    open() {
+      tarn.acquire = original
+      release()
+    },
+  }
+}
+
+/** `promise` dentro de `ms`: su valor y lo que tardó, o `{ hung: true }` (la promesa sigue viva). */
+export async function within<T>(promise: Promise<T>, ms: number): Promise<{ value?: T; error?: any; hung: boolean; ms: number }> {
+  const started = performance.now()
+  const settled = promise.then(
+    (value) => ({ value, hung: false }),
+    (error) => ({ error, hung: false })
+  )
+  const result = await Promise.race([settled, sleep(ms).then(() => ({ hung: true }))])
+  return { ...result, ms: performance.now() - started }
+}
+
+/** Marca si una promesa ya se resolvió (sin cambiarla). */
+export function track<T>(promise: Promise<T>): { promise: Promise<T>; readonly settled: boolean } {
+  let settled = false
+  const wrapped = promise.finally(() => {
+    settled = true
+  })
+  wrapped.catch(() => undefined)
+  return {
+    promise: wrapped,
+    get settled() {
+      return settled
+    },
+  }
+}
+
 /* ── El observador de sentencias, por knex (y por conexión con nombre) ── */
 
 export interface ObservedStatement {

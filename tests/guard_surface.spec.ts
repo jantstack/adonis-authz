@@ -6931,6 +6931,9 @@ function srcFiles(dir = 'src'): string[] {
  * siempre en modo `'write'`, nunca `db.connection(nombre)` a secas ni un cliente guardado). Desde C3: los cuatro sitios del
  * freeze piden su cliente al carril y ninguna función del freeze toca una transacción; en los dos managers toda llamada al
  * freeze pasa `lane: this.#lane`, «lane» no aparece de otra forma y `writeAuthorityPool` solo se lee en el constructor.
+ * Desde C4: el carril de escritura del memo (`CatalogCache`) lee la versión y las tablas con
+ * `authorityClient(db, writeLaneConnection(lane))`, cada sentencia con `withDeadline`, sin transacciones; `view()` y
+ * `freshView()` no miran el carril de escritura (D-7); y `#resolvedRoles` lee por `[WRITE_VIEW](this.#lane)`.
  */
 function writeLaneViolations(read: (file: string) => string, files: string[]): string[] {
   const out: string[] = []
@@ -6966,6 +6969,27 @@ function writeLaneViolations(read: (file: string) => string, files: string[]): s
     if (name !== 'assertNotFrozenRow' && !body.includes('authorityClient(db, writeLaneConnection(options.lane))')) {
       out.push(`src/freeze.ts · ${name}: su cliente no es authorityClient(db, writeLaneConnection(options.lane))`)
     }
+  }
+  // C4 · el carril de escritura del memo.
+  const CACHE = 'src/catalog/catalog_cache.ts'
+  const cache = read(CACHE)
+  const member = (name: string) => authoritySite(cache, 'member', name)
+  const laneVersion = member('#readLaneVersion') ?? ''
+  if (!laneVersion.includes('authorityClient(db, writeLaneConnection(lane))')) out.push(`${CACHE} · #readLaneVersion: la versión del carril no se lee con authorityClient(db, writeLaneConnection(lane))`)
+  if (!laneVersion.includes('this.#laneDeadline(')) out.push(`${CACHE} · #readLaneVersion: la versión del carril sin plazo total (withDeadline)`)
+  if (!(member('#load') ?? '').includes('const authority = authorityClient(db, writeLaneConnection(lane))')) out.push(`${CACHE} · #load: la carga no pide su cliente con authorityClient(db, writeLaneConnection(lane))`)
+  if (!(member('#sql') ?? '').includes('this.#laneDeadline(')) out.push(`${CACHE} · #sql: las sentencias del carril sin plazo total (withDeadline)`)
+  if (!(member('#laneDeadline') ?? '').includes('withDeadline(promise, this.#timeoutMs,')) out.push(`${CACHE} · #laneDeadline: no envuelve en withDeadline al timeoutMs del memo`)
+  for (const name of ['\\[WRITE_VIEW\\]', '\\[WRITE_FRESH_VIEW\\]', '#load', '#readLaneVersion', '#readVersion', '#sql', '#laneDeadline', '#reload', '#revalidate']) {
+    const body = member(name)
+    if (body === null) out.push(`${CACHE} · ${name.replace(/\\/g, '')}: no existe`)
+    else if (/\btransaction\b/.test(body)) out.push(`${CACHE} · ${name.replace(/\\/g, '')}: el carril abre o usa una transacción (la reserva no retiene y pide)`)
+  }
+  for (const name of ['view', 'freshView']) {
+    if (/#write|WRITE_/.test(member(name) ?? '')) out.push(`${CACHE} · ${name}: el carril general mira el de escritura (una pregunta se suma a una promesa de la reserva, D-7)`)
+  }
+  if (!(authoritySite(read('src/manager.ts'), 'member', '#resolvedRoles') ?? '').includes('[WRITE_VIEW](this.#lane)')) {
+    out.push('src/manager.ts · #resolvedRoles: el catálogo del hook de una escritura no va por el carril de escritura')
   }
   // C3 · los managers: toda llamada al freeze pasa el carril del manager, y el carril nunca sale de las opciones.
   for (const file of ['src/manager.ts', 'src/relations/manager.ts']) {
@@ -7045,6 +7069,10 @@ test.group('GS · P · authority.write-lane (E3b · 2.5.3)', () => {
     assert.isTrue(unlaned.some((v) => v.startsWith('src/manager.ts:') && v.includes('assertNotFrozenRow( sin lane')), `meta: una barrera sin carril no se ve: ${JSON.stringify(unlaned)}`)
     const viaTrx = writeLaneViolations(injected('src/freeze.ts', '  const { driver, timeoutMs } = opts(options)\n  const rows', '  const { driver, timeoutMs } = opts(options)\n  void (options as any).transaction\n  const rows'), files)
     assert.isTrue(viaTrx.some((v) => v.startsWith('src/freeze.ts · readFreezeRow: toca una transacción')), `meta: una barrera por la trx no se ve: ${JSON.stringify(viaTrx)}`)
+    const noDeadline = writeLaneViolations(injected('src/catalog/catalog_cache.ts', '    return withDeadline(promise, this.#timeoutMs,', '    return promise ?? withDeadline(promise, 0 +this.#timeoutMs,'), files)
+    assert.isTrue(noDeadline.some((v) => v.includes('#laneDeadline: no envuelve en withDeadline')), `meta: un carril sin plazo no se ve: ${JSON.stringify(noDeadline)}`)
+    const generalJoins = writeLaneViolations(injected('src/catalog/catalog_cache.ts', '  async view(): Promise<CatalogView> {\n', '  async view(): Promise<CatalogView> {\n    void this.#writeLoading\n'), files)
+    assert.isTrue(generalJoins.some((v) => v.includes('· view: el carril general mira el de escritura')), `meta: view() que mira el carril de escritura no se ve: ${JSON.stringify(generalJoins)}`)
 
     // (2) DERIVACIÓN pura: sin replicas, min 0, max, acquireTimeoutMillis, afterCreate del origen; el origen intacto.
     const afterCreate = (conn: unknown, done: (e: unknown, c: unknown) => void) => done(null, conn)
@@ -7103,6 +7131,69 @@ test.group('GS · P · authority.write-lane (E3b · 2.5.3)', () => {
       await manager.release(first)
       rejects(() => writeLaneConnection(lane), 'origen soltado (nunca el pool general)')
       manager.add(first, config)
+    })
+
+    // (7) EL CATÁLOGO POR CARRIL (C4), con una primaria de fichero: CA-8 (nivel caché), CA-9(a) y CA-16(b), reducidos.
+    const { CatalogCache, WRITE_VIEW, WRITE_FRESH_VIEW } = await import('../src/catalog/catalog_cache.js')
+    const { createAuthzSchema } = await import('./helpers/schema.js')
+    const { stealPool, gatePool, within, track, sleep } = await import('./helpers/write_authority.js')
+    await withFilePrimary(async (origin) => {
+      await createAuthzSchema(db)
+      const lane = writeAuthorityPoolFrom({ max: 2 }, undefined)!
+      const tarnOf = (name: string) => {
+        manager.connect(name)
+        return manager.get(name).connection.client.client.pool
+      }
+      // CA-8: con el carril general EN VUELO y su pool agotado, la entrada de escritura responde por la reserva.
+      for (const [state, entry] of [['checking', WRITE_VIEW], ['loading', WRITE_VIEW], ['loading', WRITE_FRESH_VIEW], ['checking', WRITE_FRESH_VIEW]] as const) {
+        const cache = new CatalogCache({ timeoutMs: 3000 })
+        await cache.view()
+        if (state === 'loading') cache.invalidate()
+        const release = await stealPool(tarnOf(origin))
+        const general = track(cache.view())
+        try {
+          await sleep(20)
+          const answer = await within((cache as any)[entry](lane) as Promise<unknown>, 1000)
+          assert.isFalse(answer.hung || answer.error !== undefined || general.settled, red(`${String(entry)} con #${state} en vuelo: se sumó a la promesa del carril general (${answer.hung ? 'colgada' : answer.error?.message})`))
+        } finally {
+          release()
+          await general.promise.catch(() => undefined)
+        }
+      }
+      // CA-9(a): una carga general lenta que leyó v1 no pisa la v2 del carril de escritura ni mueve la ventana.
+      let tick = 0
+      const windowed = new CatalogCache({ revalidate: { everyMs: 100 }, now: () => tick })
+      const gate = gatePool(tarnOf(origin), 1)
+      const slow = track(windowed.view())
+      try {
+        const until = performance.now() + 5000
+        while (gate.waiting < 1 && performance.now() < until) await sleep(5)
+        assert.equal(gate.waiting, 1, 'meta: la carga general leyó la versión y espera')
+        await db.connection(writeLaneConnection(lane)!).from('authz_catalog_version').where('id', 1).increment('version', 1)
+        tick = 10
+        const v2 = (await (windowed as any)[WRITE_VIEW](lane)).version
+        tick = 50
+        gate.open()
+        assert.isBelow((await slow.promise as any).version, v2, 'meta: la lenta leyó v1')
+        tick = 60
+        assert.equal((await windowed.view()).version, v2, red('instalación no monótona: la carga lenta pisó la v2 con su v1'))
+      } finally {
+        gate.open()
+        await slow.promise.catch(() => undefined)
+      }
+      // CA-16(b): una carga del carril de escritura retenida no detiene una pregunta en frío (D-7).
+      const cold = new CatalogCache()
+      const held = gatePool(tarnOf(writeLaneConnection(lane)!))
+      const pending = track((cold as any)[WRITE_VIEW](lane) as Promise<unknown>)
+      try {
+        const until = performance.now() + 5000
+        while (held.waiting < 1 && performance.now() < until) await sleep(5)
+        const answer = await within(cold.view(), 1000)
+        assert.isFalse(answer.hung || answer.error !== undefined || pending.settled, red(`una pregunta se sumó a la carga de la reserva (${answer.hung ? 'colgada' : answer.error?.message})`))
+      } finally {
+        held.open()
+        await pending.promise.catch(() => undefined)
+      }
     })
   }).timeout(TEST_TIMEOUT)
 })

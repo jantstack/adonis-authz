@@ -14,6 +14,7 @@ import { DatabaseAuthorizationDriver } from '../src/drivers/database_driver.js'
 import { Container } from '@adonisjs/fold'
 import AuthzProvider from '../providers/authz_provider.js'
 import { deriveWriteAuthorityConfig, writeAuthorityPoolFrom, writeLaneConnection } from '../src/shared/write_authority_pool.js'
+import { CatalogCache, WRITE_FRESH_VIEW, WRITE_VIEW } from '../src/catalog/catalog_cache.js'
 import {
   capturingWarnings,
   closeReserves,
@@ -615,6 +616,27 @@ test.group('E3b · C3 · la barrera del freeze y su lease por la reserva', (grou
         ['grant', () => roles.grant()],
         ['relate', () => relations.relate()],
         ['freezeStatus', () => roles.manager.freezeStatus()],
+      ] as const) {
+        const error = await caught(run)
+        assert.equal(error?.code, 'E_AUTHZ_CONFIG', `${label}: ${error?.code} ${error?.message}`)
+        assert.equal(error?.status, 500, label)
+        assert.include(error.message, `'${origin}'`, label)
+        assert.include(error.message, 'writeAuthorityPool', label)
+      }
+      seen.stop()
+      assert.deepEqual(seen.statements, [], 'ni una sentencia en ningún knex')
+    })
+  })
+
+  test('CA-11 ([WRITE_VIEW], C4) · con el origen soltado, la carga del catálogo por el carril de escritura es 500 E_AUTHZ_CONFIG que nombra el origen y la opción, con CERO sentencias (nunca 503)', async ({ assert }) => {
+    await withFilePrimary(async (origin) => {
+      const lane = writeAuthorityPoolFrom(POOL, undefined)!
+      const cache = new CatalogCache()
+      await (db as any).manager.release(origin)
+      const seen = observeStatements()
+      for (const [label, run] of [
+        ['[WRITE_VIEW]', () => cache[WRITE_VIEW](lane)],
+        ['[WRITE_FRESH_VIEW]', () => cache[WRITE_FRESH_VIEW](lane)],
       ] as const) {
         const error = await caught(run)
         assert.equal(error?.code, 'E_AUTHZ_CONFIG', `${label}: ${error?.code} ${error?.message}`)

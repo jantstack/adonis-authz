@@ -1283,6 +1283,15 @@ export const GUARD_PROPERTIES: GuardProperty[] = [
       'authority.freeze-renew-dual',
       'authority.freeze-release-dual',
       'authority.write-lane-no-mode',
+      // C4 · el catálogo por carril.
+      'catalog.write-joins-checking',
+      'catalog.write-joins-loading',
+      'catalog.freshview-awaits-general',
+      'catalog.version-general',
+      'catalog.install-older',
+      'reserve.no-deadline',
+      'reserve.authorize-through-reserve',
+      'reserve.hold-and-ask',
     ],
   },
 ]

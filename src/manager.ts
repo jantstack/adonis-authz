@@ -29,7 +29,7 @@ import {
 } from './freeze.js'
 import type { FreezeKind, FreezeToken } from './freeze.js'
 import { assertKnownScope, canonicalScopeTargets, isAuthzError, resolveChain, rootOnlyResolver } from './shared/backend_guard.js'
-import { CatalogCache, GLOBAL_OWNER_KEY, invalidateAuthzCatalog, isRoleVisibleWith, readLocalRoles, withAuthzCatalogWrite } from './catalog/catalog_cache.js'
+import { CatalogCache, GLOBAL_OWNER_KEY, WRITE_VIEW, invalidateAuthzCatalog, isRoleVisibleWith, readLocalRoles, withAuthzCatalogWrite } from './catalog/catalog_cache.js'
 import type { CatalogView } from './catalog/catalog_cache.js'
 import { assertAssignableAt } from './catalog/catalog.js'
 import { systemClock } from './clock.js'
@@ -3309,7 +3309,9 @@ export class AuthorizationManager {
       const driver = await this.driver()
       const chain = await resolveChain(this.#freshResolver(), scope, operation)
       if (!chain) return undefined
-      const catalog = await this.#catalogFor(driver).view()
+      // Lo lee una ESCRITURA (E3b): con la reserva, por el carril de escritura del memo, tenga o no el driver la capacidad.
+      const cache = this.#catalogFor(driver)
+      const catalog = this.#lane === undefined ? await cache.view() : await cache[WRITE_VIEW](this.#lane)
       const target = chain[0]
       const keys = chainKeysFrom(chain)[0]
       const query = normalizeRoleQuery(role)

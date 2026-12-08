@@ -31,6 +31,7 @@ import type { ScopeRef } from '../src/types.js'
 import { alsScopeResolver, sqlScopeTree } from './helpers/sql_scope_tree.js'
 import { OpenFgaAuthorizationDriver } from '../src/drivers/openfga_driver.js'
 import { writeAuthorityPoolFrom, writeLaneConnection } from '../src/shared/write_authority_pool.js'
+import { CatalogCache, WRITE_VIEW } from '../src/catalog/catalog_cache.js'
 import { OPENFGA_OPT_IN } from './helpers/openfga_opt_in.js'
 import { TEST_MODEL_ID, generatedModel } from './helpers/fga_model.js'
 import { FgaMemoryStore, installMemoryClient } from './helpers/fga_memory_client.js'
@@ -41,6 +42,7 @@ import {
   closeReserves,
   drained,
   foreignReadMs,
+  gatePool,
   knexOf,
   observeStatements,
   primaryTarn,
@@ -50,7 +52,10 @@ import {
   setPrimaryPool,
   sleep,
   stealPool,
+  suitePrimaryConfig,
+  track,
   untilCured,
+  within,
 } from './helpers/write_authority.js'
 
 const SERVER = ENGINE === 'pg' || ENGINE === 'mysql'
@@ -360,6 +365,138 @@ test.group(`E3b · ráfagas con writeAuthorityPool (${ENGINE})`, (group) => {
     }
   })
     .skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+    .timeout(20_000)
+
+  /* ── CA-16 · D-7 en las dos direcciones (C4) ── */
+  /** Una carga del carril de escritura EN VUELO (la reserva con la compuerta cerrada) sobre el memo `cache`. */
+  async function laneLoadInFlight(cache: CatalogCache) {
+    const l = writeAuthorityPoolFrom(POOL, FREEZE_MS)!
+    const name = writeLaneConnection(l)!
+    ;(db as any).manager.connect(name)
+    const gate = gatePool(knexOf(name).client.pool)
+    const pending = track(cache[WRITE_VIEW](l))
+    const until = performance.now() + 5000
+    while (gate.waiting < 1 && performance.now() < until) await sleep(5)
+    return { gate, pending, name }
+  }
+
+  test('CA-16(a) · con una carga del carril de escritura en vuelo, las LECTURAS (authorize, authorizeMany, hasRole, listScopes, listRoles, listSubjects, listDenies, effectivePermissions, una vista de forRequest) hacen CERO sentencias en la reserva y no esperan', async ({ assert }) => {
+    const org: ScopeRef = { type: 'organization', uuid: uuidv7() }
+    const tree = memoryScopeTree()
+    await tree.attach(org, APP_SCOPE)
+    const cache = new CatalogCache()
+    const manager = new AuthorizationManager({
+      default: 'database',
+      drivers: { database: () => new DatabaseAuthorizationDriver({ resolveChain: resolveChainFrom(tree), catalog: cache }) },
+      holderTypes: { users: 'user' },
+      scopes: { resolveChain: resolveChainFrom(tree) },
+      warnOnOptInSecurity: false,
+      freezeTimeoutMs: FREEZE_MS,
+      writeAuthorityPool: POOL,
+    } as any)
+    const alice = { type: 'users', uuid: uuidv7() }
+    await new DatabaseAuthorizationDriver({ resolveChain: resolveChainFrom(tree) }).grant(alice, 'org-editor', org)
+    const { gate, pending, name } = await laneLoadInFlight(cache)
+    try {
+      assert.equal(gate.waiting, 1, 'montaje: la carga del carril de escritura espera su conexión')
+      const seen = observeStatements()
+      const reads: Array<[string, () => Promise<unknown>]> = [
+        ['authorize', () => manager.authorize(alice, 'docs:read', org)],
+        ['authorizeMany', () => manager.authorizeMany(alice, 'docs:read', [org, APP_SCOPE])],
+        ['hasRole', () => manager.hasRole(alice, 'org-editor', org)],
+        ['listScopes', () => manager.listScopes(alice, 'docs:read')],
+        ['listRoles', () => manager.listRoles(alice, org)],
+        ['listSubjects', () => manager.listSubjects('org-editor', org)],
+        ['listDenies', () => manager.listDenies(alice, org)],
+        ['effectivePermissions', () => manager.effectivePermissions(alice, org)],
+        ['forRequest().authorize', () => (manager.forRequest() as any).authorize(alice, 'docs:read', org)],
+      ]
+      const slow: string[] = []
+      for (const [label, run] of reads) {
+        const answer = await within(run(), 2000)
+        if (answer.hung) slow.push(`${label}: no respondió en 2 s`)
+        else if (answer.error) slow.push(`${label}: ${answer.error?.code} ${answer.error?.message}`)
+      }
+      seen.stop()
+      assert.deepEqual(slow, [], 'las lecturas no esperan a la reserva')
+      assert.deepEqual(seen.on(name), [], 'ni una sentencia de una lectura en la reserva')
+      assert.isFalse(pending.settled, 'la carga del carril de escritura seguía en vuelo')
+    } finally {
+      gate.open()
+      await pending.promise.catch(() => undefined)
+    }
+  })
+    .skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+    .timeout(30_000)
+
+  test('CA-16(b) · C2.6: con una carga del carril de escritura RETENIDA (la reserva bloqueada) y el pool general libre, un authorize en frío termina en < 500 ms con su propia carga general', async ({ assert }) => {
+    const org: ScopeRef = { type: 'organization', uuid: uuidv7() }
+    const tree = memoryScopeTree()
+    await tree.attach(org, APP_SCOPE)
+    const cache = new CatalogCache()
+    const driver = new DatabaseAuthorizationDriver({ resolveChain: resolveChainFrom(tree), catalog: cache })
+    const { gate, pending } = await laneLoadInFlight(cache)
+    try {
+      assert.equal(gate.waiting, 1, 'montaje: la carga del carril de escritura espera su conexión')
+      const answer = await within(driver.authorize({ type: 'users', uuid: uuidv7() }, 'docs:read', org), 2000)
+      assert.isFalse(answer.hung, 'authorize se sumó a la promesa de la reserva')
+      assert.isUndefined(answer.error, `${answer.error?.code} ${answer.error?.message}`)
+      assert.isBelow(answer.ms, 500)
+      assert.isFalse(pending.settled, 'la carga del carril de escritura seguía en vuelo')
+    } finally {
+      gate.open()
+      await pending.promise.catch(() => undefined)
+    }
+  })
+    .skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+    .timeout(30_000)
+
+  /* ── CA-20(b, c) · plazos del carril del catálogo (C4) ── */
+  test("CA-20(b) · la reserva retenida entera: [WRITE_VIEW] con 'always' es 503 catalog.version en como mucho timeoutMs + 200 ms (no a los 60 s)", async ({ assert }) => {
+    const l = writeAuthorityPoolFrom(POOL, FREEZE_MS)!
+    const name = writeLaneConnection(l)!
+    ;(db as any).manager.connect(name)
+    const release = await stealPool(knexOf(name).client.pool)
+    try {
+      const cache = new CatalogCache({ timeoutMs: 1000 })
+      const answer = await within(cache[WRITE_VIEW](l), 5000)
+      assert.isFalse(answer.hung)
+      assert.equal(answer.error?.code, 'E_AUTHZ_BACKEND_TIMEOUT', `${answer.error?.code} ${answer.error?.message}`)
+      assert.include(String(answer.error?.message), '(catalog.version)')
+      assert.isAtMost(answer.ms, 1200)
+    } finally {
+      release()
+    }
+  })
+    .skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+    .timeout(20_000)
+
+  test('CA-20(c) · la reserva se libera a 0,5× del plazo y la sentencia queda bloqueada por un candado: la lectura del carril del catálogo es 503 en como mucho timeoutMs + 200 ms, no a 1,5× (withDeadline por sentencia, espera incluida)', async ({ assert }) => {
+    const aux = `e3b_lock_${uuidv7().slice(-8)}`
+    ;(db as any).manager.add(aux, suitePrimaryConfig())
+    const locker: any = await db.connection(aux).transaction()
+    const l = writeAuthorityPoolFrom(POOL, FREEZE_MS)!
+    const name = writeLaneConnection(l)!
+    ;(db as any).manager.connect(name)
+    const release = await stealPool(knexOf(name).client.pool)
+    try {
+      if (ENGINE === 'pg') await locker.rawQuery('LOCK TABLE authz_catalog_version IN ACCESS EXCLUSIVE MODE')
+      else await locker.rawQuery('LOCK TABLES authz_catalog_version WRITE')
+      const cache = new CatalogCache({ timeoutMs: 1000 })
+      setTimeout(release, 500)
+      const answer = await within(cache[WRITE_VIEW](l), 5000)
+      assert.isFalse(answer.hung)
+      assert.equal(answer.error?.code, 'E_AUTHZ_BACKEND_TIMEOUT', `${answer.error?.code} ${answer.error?.message}`)
+      assert.isAtMost(answer.ms, 1200, 'el plazo cuenta desde la llamada (espera de la reserva incluida), no desde la conexión')
+    } finally {
+      release()
+      if (ENGINE === 'mysql') await locker.rawQuery('UNLOCK TABLES').catch(() => undefined)
+      await locker.rollback().catch(() => undefined)
+      await sleep(600)
+      await (db as any).manager.close(aux, true)
+    }
+  })
+    .skip(!SERVER, 'PG/MySQL: candado de tabla')
     .timeout(20_000)
 
   /* ── CA-22 · openfga con la opción encendida: la barrera por la reserva ── */

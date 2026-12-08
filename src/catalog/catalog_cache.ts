@@ -1,7 +1,7 @@
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { CatalogRole, CatalogRoleRef, ScopeType } from '../types.js'
-import { guardSql, isAuthzError, isSqlDriverError, isTimeoutLike } from '../shared/backend_guard.js'
+import { guardSql, isAuthzError, isSqlDriverError, isTimeoutLike, withDeadline } from '../shared/backend_guard.js'
 import {
   AmbiguousRoleError,
   AuthorizationBackendError,
@@ -14,6 +14,7 @@ import { isValidScopeType, scopeFromKey } from '../identity.js'
 import { systemClock } from '../clock.js'
 import { isSqliteDialect } from '../shared/sql_expiry.js'
 import { authorityClient } from '../shared/authority_client.js'
+import { writeLaneConnection, type WriteAuthorityPool } from '../shared/write_authority_pool.js'
 
 export type { CatalogRole, CatalogRoleRef }
 
@@ -542,6 +543,15 @@ export interface CatalogCacheOptions {
   now?: () => number
 }
 
+/**
+ * **El carril de ESCRITURA del memo** (2.5.3 · E3b, `writeAuthorityPool`): `[WRITE_VIEW](lane)` y
+ * `[WRITE_FRESH_VIEW](lane)` son `view()` y `freshView()` leyendo por la reserva de la autoridad de las escrituras
+ * (`authorityClient(db, writeLaneConnection(lane))`), con su propia carga y su propia comprobación en vuelo. Symbols del
+ * módulo: no salen de `index.ts` (un driver de terceros no puede declarar la capacidad con honestidad en 2.5.3).
+ */
+export const WRITE_VIEW: unique symbol = Symbol('authz.catalog.writeView')
+export const WRITE_FRESH_VIEW: unique symbol = Symbol('authz.catalog.writeFreshView')
+
 export class CatalogCache {
   #view: CatalogView | null = null
   #version = -1
@@ -550,6 +560,14 @@ export class CatalogCache {
   #loadedGeneration = -1
   #loading: Promise<CatalogView> | null = null
   #checking: Promise<CatalogView> | null = null
+  /**
+   * La carga y la comprobación EN VUELO del carril de escritura (E3b): solo existen con `writeAuthorityPool`. El estado
+   * instalado (`#view`, `#version`, generación, `#checkedAt`) es uno solo; las promesas no se comparten entre carriles:
+   * una escritura no espera a una pregunta cuyo pool retienen las transacciones del llamante, y una pregunta nunca se
+   * suma a una promesa de la reserva (D-7).
+   */
+  #writeLoading: Promise<CatalogView> | null = null
+  #writeChecking: Promise<CatalogView> | null = null
   /** Último instante (reloj monótono) en que la foto se contrastó con la fila (base de `everyMs`). */
   #checkedAt = 0
   readonly #everyMs: number | null
@@ -627,8 +645,48 @@ export class CatalogCache {
     return this.#reload(dbVersion)
   }
 
+  /** `view()` por el carril de escritura: la misma política, su propia comprobación y su propia carga, por la reserva. */
+  async [WRITE_VIEW](lane: WriteAuthorityPool): Promise<CatalogView> {
+    const current = this.#view
+    if (current && this.#isFresh()) {
+      if (!this.#needsCheck()) return current
+      if (!this.#writeChecking) {
+        this.#writeChecking = this.#revalidate(current, lane).finally(() => {
+          this.#writeChecking = null
+        })
+      }
+      return this.#writeChecking
+    }
+    return this.#reload(undefined, lane)
+  }
+
+  /**
+   * `freshView()` por el carril de escritura (K4 y O-6): contrasta la versión SIEMPRE, por la reserva. Espera solo la
+   * carga en vuelo de SU carril y después relee la versión; nunca la carga general, cuyo pool pueden tener retenido las
+   * transacciones del llamante.
+   */
+  async [WRITE_FRESH_VIEW](lane: WriteAuthorityPool): Promise<CatalogView> {
+    if (this.#writeLoading) await this.#writeLoading.catch(() => undefined)
+    const current = this.#view
+    if (!current || !this.#isFresh()) return this.#reload(undefined, lane)
+    const dbVersion = await this.#readVersion(lane)
+    if (this.#view === current && this.#isFresh() && dbVersion === current.version) {
+      this.#checkedAt = this.#now()
+      return current
+    }
+    return this.#reload(dbVersion, lane)
+  }
+
   /** Una carga compartida; `knownVersion` es la fila recién leída por una revalidación (se ahorra releerla). */
-  #reload(knownVersion?: number): Promise<CatalogView> {
+  #reload(knownVersion?: number, lane?: WriteAuthorityPool): Promise<CatalogView> {
+    if (lane !== undefined) {
+      if (!this.#writeLoading) {
+        this.#writeLoading = this.#load(knownVersion, lane).finally(() => {
+          this.#writeLoading = null
+        })
+      }
+      return this.#writeLoading
+    }
     if (!this.#loading) {
       this.#loading = this.#load(knownVersion).finally(() => {
         this.#loading = null
@@ -660,12 +718,28 @@ export class CatalogCache {
     return this.#now() - this.#checkedAt >= this.#everyMs
   }
 
-  #sql(operation: string, fn: () => any): Promise<any> {
-    return guardSql(this.#driver, operation, this.#timeoutMs, fn)
+  /**
+   * Una sentencia del memo. Por el carril de escritura, con plazo TOTAL (`withDeadline`, espera de la reserva incluida):
+   * el `timeout()` de knex solo cuenta desde que hay conexión.
+   */
+  #sql(operation: string, fn: () => any, lane?: WriteAuthorityPool): Promise<any> {
+    if (lane === undefined) return guardSql(this.#driver, operation, this.#timeoutMs, fn)
+    return this.#laneDeadline(operation, guardSql(this.#driver, operation, this.#timeoutMs, fn))
   }
 
-  #readVersion(): Promise<number> {
-    return readAuthzCatalogVersion({ driver: this.#driver, timeoutMs: this.#timeoutMs })
+  #laneDeadline<T>(operation: string, promise: Promise<T>): Promise<T> {
+    return withDeadline(promise, this.#timeoutMs, () => new AuthorizationBackendTimeoutError(this.#driver, operation, this.#timeoutMs))
+  }
+
+  #readVersion(lane?: WriteAuthorityPool): Promise<number> {
+    if (lane === undefined) return readAuthzCatalogVersion({ driver: this.#driver, timeoutMs: this.#timeoutMs })
+    return this.#readLaneVersion(lane)
+  }
+
+  /** La versión por la reserva (un 500 de identidad sale antes de cualquier sentencia). */
+  async #readLaneVersion(lane: WriteAuthorityPool): Promise<number> {
+    const client = authorityClient(db, writeLaneConnection(lane))
+    return this.#laneDeadline('catalog.version', readAuthzCatalogVersion({ client, driver: this.#driver, timeoutMs: this.#timeoutMs }))
   }
 
   /**
@@ -673,37 +747,50 @@ export class CatalogCache {
    * recarga. Si la foto cambió mientras se leía la fila (otra carga terminó
    * antes) se sirve lo que haya ahora, que ya es más nuevo.
    */
-  async #revalidate(current: CatalogView): Promise<CatalogView> {
-    const dbVersion = await this.#readVersion()
-    if (this.#view !== current) return this.view()
+  async #revalidate(current: CatalogView, lane?: WriteAuthorityPool): Promise<CatalogView> {
+    const dbVersion = await this.#readVersion(lane)
+    if (this.#view !== current) return lane === undefined ? this.view() : this[WRITE_VIEW](lane)
     if (dbVersion === current.version && this.#isFresh()) {
       this.#checkedAt = this.#now()
       return current
     }
-    return this.#reload(dbVersion)
+    return this.#reload(dbVersion, lane)
   }
 
-  async #load(knownVersion?: number): Promise<CatalogView> {
+  async #load(knownVersion?: number, lane?: WriteAuthorityPool): Promise<CatalogView> {
     // Las versiones (proceso y fila) se toman ANTES de leer las tablas: si un
     // sync aterriza durante la carga, esta foto queda marcada como vieja y
     // la siguiente pregunta recarga. Una foto mixta solo puede ser más
     // restrictiva (permisos → roles → vínculos) y dura una pregunta.
     const version = catalogVersion
     const generation = this.#generation
-    const dbVersion = knownVersion ?? (await this.#readVersion())
+    const dbVersion = knownVersion ?? (await this.#readVersion(lane))
     // La foto se carga de la conexión de ESCRITURA, como la versión (2.5.2 · E3a): con `replicas`, una carga de la
-    // réplica podía etiquetar con la versión de la principal unas tablas que aún no la tenían.
-    const authority = authorityClient(db)
-    const permissions: PermissionRow[] = await this.#sql('catalog.permissions', () =>
-      authority.from('authz_permissions').select('uuid', 'slug', 'assignable_at')
+    // réplica podía etiquetar con la versión de la principal unas tablas que aún no la tenían. Con el carril de
+    // escritura (E3b), de la reserva; sin él, `writeLaneConnection(undefined)` es la primaria de hoy.
+    const authority = authorityClient(db, writeLaneConnection(lane))
+    const permissions: PermissionRow[] = await this.#sql(
+      'catalog.permissions',
+      () => authority.from('authz_permissions').select('uuid', 'slug', 'assignable_at'),
+      lane
     )
-    const roles: RoleRow[] = await this.#sql('catalog.roles', () =>
-      authority.from('authz_roles').select('uuid', 'slug', 'scope_type', 'owner_scope_key', 'rank')
+    const roles: RoleRow[] = await this.#sql(
+      'catalog.roles',
+      () => authority.from('authz_roles').select('uuid', 'slug', 'scope_type', 'owner_scope_key', 'rank'),
+      lane
     )
-    const links: Array<{ role_uuid: string; permission_uuid: string }> = await this.#sql('catalog.links', () =>
-      authority.from('authz_role_permissions').select('role_uuid', 'permission_uuid')
+    const links: Array<{ role_uuid: string; permission_uuid: string }> = await this.#sql(
+      'catalog.links',
+      () => authority.from('authz_role_permissions').select('role_uuid', 'permission_uuid'),
+      lane
     )
     const view = buildCatalogView(permissions, roles, links, systemClock().getTime(), dbVersion)
+    // Instalación MONÓTONA (E3b · C2.5): con dos carriles, una carga más lenta de la MISMA generación puede terminar
+    // después de otra que leyó una versión más nueva. No la pisa ni mueve la ventana; su foto es solo de quien la pidió.
+    const installed = this.#view
+    if (installed !== null && this.#loadedGeneration === generation && this.#version === version && installed.version > dbVersion) {
+      return view
+    }
     this.#view = view
     this.#version = version
     this.#loadedGeneration = generation
