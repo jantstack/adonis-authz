@@ -424,3 +424,86 @@ Modelo: opus (Claude Opus 5.5). D-4 = reserva 2, según el coordinador («aplica
   rama queda en un estado commiteado. **PROVISIONAL**: falta correr las suites de PG y MySQL sobre `7f70e47` cuando
   vuelvan los motores.
 - P13 no se pudo observar en C6 (es de PG/MySQL).
+
+## Ronda de cierre · R1 (`e2a1e74`)
+
+Modelo: opus (Claude Opus 5.5). Solo se corrige H-1 (`impl/06-tester-cierre.md`; MEDIO-1 de `impl/05`). Lo demás del
+panel queda para después del cierre, sin tocar.
+
+### El fallo
+
+Con `writeAuthorityPool` encendida, el consumidor muta en el sitio el objeto de config de la primaria y llama a `patch()`
+con el mismo objeto. La reserva no se re-derivaba y seguía leyendo la base anterior.
+
+### La corrección (`src/shared/write_authority_pool.ts`)
+
+- **Identidad.** Sigue siendo por referencia; no se usa ningún hash. Ahora, además del nodo y del objeto de config, se
+  compara la instancia de **conexión viva** del nodo. Lucid crea una nueva en cada `connect` tras un `patch` o un
+  cierre.
+  - Para que esa instancia exista, `writeLaneConnection` llama primero a `manager.connect(origin)`. Es lo mismo que
+    hace la primera consulta por la primaria.
+  - Si la instancia no es la de la derivación, se re-deriva y la reserva vieja se cierra, antes de cualquier SQL.
+  - Si no hay conexión viva, 500 `E_AUTHZ_CONFIG`.
+- **Copia de la conexión.** La config derivada copia en profundidad la conexión: los objetos planos y las listas se
+  copian; las funciones y las instancias (`Buffer`, clases) van por referencia.
+- **Por qué cuenta como API pública.** `ConnectionNode.connection` está en los tipos públicos de Lucid y `patch()` lo
+  borra a la vista (`manager.js:122-150`). No se toca ningún privado.
+- **Efectos secundarios declarados:**
+  - con la opción encendida, la primera escritura conecta la primaria al derivar (crea el knex; no abre una conexión);
+  - un cierre y reconexión de la primaria también re-deriva la reserva, aunque la config no haya cambiado: es seguro,
+    pero puede tirar una reserva válida.
+- **CHANGELOG sin tocar.** Su frase «If the primary connection is replaced (`patch()`, …) the reserved pool is derived
+  again» ahora es cierta también con el objeto mutado.
+
+### Tests: vistos en ROJO antes de la corrección [E]
+
+Los logs están en `impl/R1-rojo.{pg,mysql,sqlite-file}.log`.
+
+- **CA-10(f)** (`write_authority_pool.spec.ts`), en PG, MySQL y sqlite-file:
+  - Montaje: una primaria propia con su `connection` copiada, y una segunda base propia creada por el ayudante de
+    scratch (`create database`; sin variables globales) y congelada.
+  - Primero se escribe; luego se reasigna `own.connection` a la base nueva y se hace `patch(origin, own)` con el mismo
+    objeto.
+  - Esperado: con la opción apagada y con la opción encendida, `grant` y `relate` con `{ transaction }` dan
+    `E_AUTHZ_FROZEN`, y `freezeStatus()` no es `null`.
+  - Rojo visto, con la opción encendida: `grant` dio `E_AUTHZ_BACKEND_UNAVAILABLE`, porque la barrera pasó leyendo la
+    base vieja. La opción apagada pasó.
+  - Por qué esta defensa es la única: nodo y config son los de la derivación, y `connection` se reasigna, así que ni
+    compartir el objeto anidado lo taparía.
+- **Caso puro de la copia en profundidad:** rojo («la conexión, nunca el mismo objeto»).
+- **Guardia de superficie, sección (6):** el mismo objeto mutado más `patch()` sobre la primaria de fichero, y que la
+  reserva no comparta `connection`.
+
+### Mutantes [E]
+
+| Mutante | Propiedad | Muere en (`:memory:` y sqlite-file) |
+|---|---|---|
+| `reserve.ignores-live-connection` (nuevo) | `authority.write-lane` | «el mismo objeto de config mutado + patch(): la reserva no se re-derivó y sigue leyendo la base vieja» |
+| `reserve.shares-connection` (nuevo) | `authority.write-lane` | «la reserva comparte el objeto connection del origen (sin copia en profundidad)» |
+| `reserve.no-revalidate` (`find` reescrito) | `authority.write-lane` | sigue muerto |
+
+- `reserve.no-revalidate`: su `find` sigue a la línea nueva de la comparación; el `replace` no cambia.
+- En PG, el mutante de la conexión viva pone rojo CA-10(f) con el mismo `E_AUTHZ_BACKEND_UNAVAILABLE` del fallo [E].
+- Ningún mutante apunta a `authority.write-connection`.
+
+### Asserts y otros ficheros
+
+- Ningún assert existente cambiado: solo casos nuevos y el `find` del mutante.
+- Sin cambios en README, CLAUDE.md, OpenFGA ni la versión (sigue 2.5.3).
+
+### Verificación sobre `e2a1e74` [E]
+
+| Comprobación | Resultado |
+|---|---|
+| typecheck | limpio |
+| suite `:memory:` | 2397 / 0 / 68 |
+| suite sqlite-file | 2454 / 0 / 35 |
+| suite PG | 2586 / 0 / 8 (P13 pasó a la primera) |
+| suite MySQL | 2609 / 0 / 10 |
+| `check:guard-mutants` (`:memory:` y sqlite-file) | 507 / 507 en cada pata |
+| `check:flag-mutants` | 47 / 47 (1 pendiente 2.6, ya existía) |
+| `check:purity` | verde |
+| `build` | exit 0 |
+| guardia de superficie | 300 / 300 |
+
+Docker respondió en toda la ronda.
