@@ -1,0 +1,45 @@
+
+> @jantstack/adonis-authz@2.5.3 test:mysql
+> TEST_DB=mysql npm test
+
+
+> @jantstack/adonis-authz@2.5.3 test
+> npm run check:purity && node --import @poppinss/ts-exec bin/test.ts
+
+
+> @jantstack/adonis-authz@2.5.3 check:purity
+> node scripts/check_purity.mjs
+
+✔ purity: el paquete no depende de ningún proyecto consumidor, no acopla módulos y la ruta database no importa openfga
+[suite] motor SQL: mysql (authz_test_66aaea4e)
+✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔●✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔●✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔[guardia L1] sin /home/user/adonis-authz/.claude/contexto/decisiones-dueno-2026-08-28.md: el cruce local con D6 no corre; en CI y en los worktrees no hay fichero de decisiones — la firma es la revisión del diff del extracto
+✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔authz: writeAuthorityPool con dos tamaños de reserva para la misma conexión 'e3b_file_5f1d3d14' (2:2400 y 2:4000; max:acquireTimeoutMs): son 2 conexiones más. Usa la misma opción en todos los managers para compartir una sola reserva.
+✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔  E1 exhaustivo: {"universe":"E1","tuples":10,"mode":"exhaustive","pairs":2097152,"residuePairs":4176,"unsafe":816,"inherent":352,"unsafeWithoutResidue":0,"malformed":0,"ms":26828}
+  --prune · inicial [g@u1 h@u1 x@g#member y@h#member ¬x@h#member ¬y@g#member] · final [x@g#member y@h#member] · orden [-g@u1 -h@u1 -¬x@h#member -¬y@g#member] · concede tras 1 · residuo [h@u1 g@u1] · sin orden seguro
+✔  U2 muestra: {"universe":"U2","tuples":21,"mode":"sample","pairs":60000,"residuePairs":209,"unsafe":17,"inherent":0,"unsafeWithoutResidue":0,"malformed":0,"ms":7710}
+✔  E3 muestra: {"universe":"E3","tuples":20,"mode":"sample","pairs":60000,"residuePairs":4188,"unsafe":155,"inherent":0,"unsafeWithoutResidue":0,"malformed":0,"ms":4033}
+✔✔  cierre 1: 7078 pares · --prune · inicial [x@g#member] · final [g@u1] · orden [+g@u1 -x@g#member] · concede tras 1 · residuo []
+  candidato del brief: 3168 pares · --prune · inicial [g@h#member] · final [h@u1] · orden [+h@u1 -g@h#member] · concede tras 1 · residuo []
+✔✔  residuo inherente: --prune · inicial [g@u1 h@u1 x@g#member y@h#member ¬x@h#member ¬y@g#member] · final [x@g#member y@h#member] · orden [-g@u1 -h@u1 -¬x@h#member -¬y@g#member] · concede tras 1 · residuo [h@u1 g@u1] · sin orden seguro
+✔  vigencia E1-reduced atómico: {"universe":"E1-reduced","tuples":8,"mode":"sample","pairs":600000,"residuePairs":15140,"unsafe":1857,"inherent":454,"unsafeWithoutResidue":0,"malformed":0,"ms":10802,"atomic":true,"renewalUnsafe":0,"denyConditional":0,"refused":0,"withExpired":540134,"renewals":1199149}
+✔  vigencia E1-reduced dos Write: {"universe":"E1-reduced","tuples":8,"mode":"sample","pairs":600000,"residuePairs":1133,"unsafe":273,"inherent":108,"unsafeWithoutResidue":0,"malformed":0,"ms":2719,"atomic":false,"renewalUnsafe":358414,"denyConditional":449968,"refused":458369,"withExpired":540134,"renewals":157808}
+✔  vigencia E1 atómico: {"universe":"E1","tuples":10,"mode":"sample","pairs":600000,"residuePairs":3731,"unsafe":448,"inherent":110,"unsafeWithoutResidue":0,"malformed":0,"ms":11968,"atomic":true,"renewalUnsafe":0,"denyConditional":0,"refused":0,"withExpired":566444,"renewals":1499184}
+✔  vigencia E1 dos Write: {"universe":"E1","tuples":10,"mode":"sample","pairs":600000,"residuePairs":284,"unsafe":52,"inherent":18,"unsafeWithoutResidue":0,"malformed":0,"ms":2240,"atomic":false,"renewalUnsafe":420257,"denyConditional":674688,"refused":525780,"withExpired":566444,"renewals":88542}
+✔  vigencia U2 atómico: {"universe":"U2","tuples":21,"mode":"sample","pairs":60000,"residuePairs":751,"unsafe":28,"inherent":0,"unsafeWithoutResidue":0,"malformed":0,"ms":6930,"atomic":true,"renewalUnsafe":0,"denyConditional":0,"refused":0,"withExpired":59862,"renewals":314939}
+✔  vigencia U2 dos Write: {"universe":"U2","tuples":21,"mode":"sample","pairs":60000,"residuePairs":2,"unsafe":0,"inherent":0,"unsafeWithoutResidue":0,"malformed":0,"ms":4755,"atomic":false,"renewalUnsafe":71536,"denyConditional":180012,"refused":59573,"withExpired":59862,"renewals":1004}
+✔  vigencia E3 atómico: {"universe":"E3","tuples":20,"mode":"sample","pairs":60000,"residuePairs":11022,"unsafe":326,"inherent":2,"unsafeWithoutResidue":0,"malformed":0,"ms":3792,"atomic":true,"renewalUnsafe":0,"denyConditional":0,"refused":0,"withExpired":59818,"renewals":299861}
+✔  vigencia E3 dos Write: {"universe":"E3","tuples":20,"mode":"sample","pairs":60000,"residuePairs":53,"unsafe":5,"inherent":0,"unsafeWithoutResidue":0,"malformed":0,"ms":1642,"atomic":false,"renewalUnsafe":86613,"denyConditional":134671,"refused":59178,"withExpired":59818,"renewals":1916}
+✔✔●✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔[1b-3 · mysql] pasada ciega (50 de 501): 40.6 ms · pasada only (1 de 501): 7.3 ms · filas leídas con only: 2
+✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔●✔✔✔✔✔✔✔✔✔✔●✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔●✔●✔●✔✔✔✔✔✔✔✔authz: writeAuthorityPool con dos tamaños de reserva para la misma conexión 'primary' (2:800 y 2:4000; max:acquireTimeoutMs): son 2 conexiones más. Usa la misma opción en todos los managers para compartir una sola reserva.
+✔authz: seguridad opt-in sin activar — requireWithin, requireActor: las escrituras sin 'within' van al scope que les digan, sea de quien sea; las escrituras se auditan sin autor. Actívalo en config/authorization.ts o silencia este aviso con warnOnOptInSecurity: false.
+✔✔✔✔✔✔✔authz: writeAuthorityPool con dos tamaños de reserva para la misma conexión 'primary' (2:2400 y 2:4000; max:acquireTimeoutMs): son 2 conexiones más. Usa la misma opción en todos los managers para compartir una sola reserva.
+✔✔✔✔✔✔authz: seguridad opt-in sin activar — requireWithin, requireActor: las escrituras sin 'within' van al scope que les digan, sea de quien sea; las escrituras se auditan sin autor. Actívalo en config/authorization.ts o silencia este aviso con warnOnOptInSecurity: false.
+✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔●✔✔✔✔✔✔✔●✔✔✔authz: writeAuthorityPool con dos tamaños de reserva para la misma conexión 'primary' (2:2400 y 2:4000 y 2:800; max:acquireTimeoutMs): son 2 conexiones más. Usa la misma opción en todos los managers para compartir una sola reserva.
+✔✔✔[suite] base destruida: authz_test_66aaea4e
+
+
+ PASSED 
+
+Tests  2607 passed, 10 skipped (2617)
+ Time  4m
+MYSQL exit 0
