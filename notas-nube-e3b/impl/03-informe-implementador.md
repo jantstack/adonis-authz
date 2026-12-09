@@ -19,6 +19,7 @@ coordinador en `3564e4c`): `:memory:` 2371 / 0 / 24 · sqlite-file 2395 / 0 / 24
 | C3 | 2389 / 0 / 50 | 2429 / 1 / 33 | 2557 / 2 / 8 | 2580 / 2 / 10 |
 | C4 | 2390 / 0 / 62 | 2441 / 1 / 34 | 2569 / 2 / 8 ³ | 2592 / 2 / 10 ³ |
 | C5 | 2396 / 0 / 67 | 2452 / 0 / 35 | 2584 / 0 / 8 | 2606 / 0 / 10 ⁴ |
+| C6 | 2396 / 0 / 67 | 2452 / 0 / 35 | no ejecutada ⁵ | no ejecutada ⁵ |
 
 ¹ Primera pasada: 2534 + 1 rojo, P13 (`7.4 · P13 … N=150`, plazo del test); repetida una vez: verde.
 ² Primera y segunda pasada: 2559 + 1 rojo, P13 por plazo; tercera: verde. Comprobado [E] que P13 solo, en frío, vence
@@ -32,6 +33,9 @@ esta máquina, no C4: el camino de relaciones no toca `CatalogCache` ni `#resolv
 **PROVISIONAL**: se confirma C4 con P13 rojo en PG/MySQL; el coordinador decide si eso vale como verde.
 ⁴ C5, MySQL: dos pasadas, y en las dos el ÚNICO rojo es P13 por plazo (`Error: Test timeout`; 2606 + 1). PG pasó entero
 a la primera (P13 incluido). Misma lectura que ³. **PROVISIONAL** igual que en C4.
+⁵ C6: PG y MySQL no se pudieron ejecutar: `ECONNREFUSED 127.0.0.1:5432` y `:3306` al arrancar la suite, y el daemon de Docker
+no responde. No se tocó ningún contenedor. C6 no cambia código (`git diff --stat 01f2647 -- src index.ts providers services
+commands tests scripts bin` vacío), así que las cifras de C5 en esos motores son las del mismo código.
 
 ## C1 · foto previa, clave sin efecto, tests en rojo
 
@@ -376,3 +380,47 @@ Modelo: opus (Claude Opus 5.5). C6 **no** se hizo.
 - No se corrió `check:guard-mutants --full` (el modo completo).
 - `git status` queda limpio tras `build`.
 - Ningún proceso de test vivo (`ps`).
+
+## C6 · versión 2.5.3 y CHANGELOG (`7f70e47`)
+
+Modelo: opus (Claude Opus 5.5). D-4 = reserva 2, según el coordinador («aplicado sin firma», `impl/04`).
+
+### Ficheros
+
+- `package.json` y el campo de versión de `package-lock.json` (raíz y `packages[""]`) a 2.5.3, editados a mano.
+  Sin `npm version`, sin `npm publish` y sin tags.
+- `CHANGELOG.md`: entrada `## [2.5.3] — unreleased`, con el texto en inglés del plan §7 ajustado a lo implementado:
+  - con A-2: queda solo el párrafo «with A-2»;
+  - el tope `max` de 1 a 32;
+  - MEDIO-3: la lectura del catálogo del hook `onWrite` va por la reserva con cualquier driver, fuera de «with the
+    capability», y se dice también en el párrafo de la capacidad;
+  - «sin `acquireTimeoutMs`: el 80 % del mínimo»;
+  - la línea del tamaño: «Recommended: `{ max: 2 }` … measured with 2, 4 and 8 … no 5xx … does not tell 2, 4 and 8
+    apart; it says that 2 is enough there, not that it is faster»;
+  - la última frase de «Off by default» dice qué vale la clave nueva (`true` en `database`, `false` en los demás).
+- No se tocó ni README (D-8) ni CLAUDE.md (D-10).
+- Ningún test existente fija la versión del paquete: lo busqué en `tests/` y `scripts/` [E]; las menciones a «2.5.2»
+  son comentarios y títulos.
+- Ningún assert cambiado.
+
+### Verificación [E]
+
+| Comprobación | Resultado |
+|---|---|
+| typecheck | limpio |
+| `:memory:` | 2396 / 0 / 67 |
+| sqlite-file | 2452 / 0 / 35 |
+| **PG y MySQL** | **NO ejecutadas** |
+| `check:guard-mutants` (`:memory:`) | 505 / 505 |
+| `check:guard-mutants -- --db sqlite-file` | 505 / 505 |
+| `check:flag-mutants` | 47 / 47, VERDE (1 pendiente 2.6, ya existía) |
+| `check:purity` | verde |
+| `build` | exit 0 |
+
+- **Por qué no corrieron PG y MySQL:** `ECONNREFUSED 127.0.0.1:5432` / `:3306`, y `docker ps` no llega al daemon. Lo
+  volví a comprobar antes del commit y seguía igual.
+- No se tocó ningún contenedor.
+- Commiteé C6 igualmente, porque no cambia código respecto a C5 (verde en PG y en MySQL salvo P13 por plazo) y así la
+  rama queda en un estado commiteado. **PROVISIONAL**: falta correr las suites de PG y MySQL sobre `7f70e47` cuando
+  vuelvan los motores.
+- P13 no se pudo observar en C6 (es de PG/MySQL).
