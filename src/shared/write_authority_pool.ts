@@ -16,8 +16,9 @@ import { assertWriteAuthorityPoolOption, writeAuthorityAcquireCeiling, type Writ
  * `authorityClient(db, undefined)` es el comportamiento de hoy. No se exporta desde `index.ts`.
  *
  * **Identidad por referencia** (en CADA uso): el origen es `db.primaryConnectionName` leído en ese momento; si su nodo
- * del `ConnectionManager` o el objeto de config del nodo ya no son los que se derivaron (`patch`, `release` + `add`), se
- * RE-DERIVA con un nombre nuevo y la reserva vieja se cierra y se suelta. Si el origen o la reserva ya no están
+ * del `ConnectionManager`, el objeto de config del nodo o la CONEXIÓN VIVA del nodo (la instancia que Lucid crea en cada
+ * `connect`) ya no son los que se derivaron (`patch`, también con el MISMO objeto mutado en el sitio; `release` + `add`;
+ * un cierre y una reconexión), se RE-DERIVA con un nombre nuevo y la reserva vieja se cierra y se suelta. Si el origen o la reserva ya no están
  * registrados, 500 `E_AUTHZ_CONFIG`: nunca se cae al pool general ni a la transacción del llamante.
  */
 export class WriteAuthorityPool {
@@ -85,7 +86,9 @@ export function deriveWriteAuthorityConfig(origin: any, lane: { max: number; acq
   }
   const derived = {
     ...root,
-    connection,
+    // Copia en profundidad (ronda de cierre · R1): la reserva no comparte con el origen ningún objeto de conexión, así
+    // que mutar el origen en el sitio no cambia a medias la config de la reserva.
+    connection: deepCopy(connection),
     pool: { ...root.pool, ...write?.pool, min: 0, max: lane.max, acquireTimeoutMillis: lane.acquireTimeoutMs },
   }
   if (SQLITE_CLIENTS.has(String(derived.client).toLowerCase()) && sqliteFileOf(derived) === null) {
@@ -98,10 +101,20 @@ export function deriveWriteAuthorityConfig(origin: any, lane: { max: number; acq
   return derived
 }
 
+/** Copia en profundidad de objetos planos y listas; lo demás (funciones, `Buffer`, instancias) va por referencia. */
+function deepCopy(value: any): any {
+  if (Array.isArray(value)) return value.map(deepCopy)
+  if (value === null || typeof value !== 'object') return value
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) return value
+  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, deepCopy(inner)]))
+}
+
 interface Entry {
-  /** El nodo del `ConnectionManager` y su objeto de config tal como estaban al derivar. */
+  /** El nodo del `ConnectionManager`, su objeto de config y su conexión viva tal como estaban al derivar. */
   node: object
   config: object
+  live: object
   /** `max:acquireTimeoutMs` → nombre de la reserva. */
   names: Map<string, string>
 }
@@ -130,18 +143,29 @@ export function writeLaneConnection(lane: WriteAuthorityPool | undefined): strin
         `la reserva de la autoridad se deriva de ella y no hay otra vía (nunca el pool general).`
     )
   }
+  // La conexión VIVA del origen (ronda de cierre · R1): Lucid crea una instancia nueva en cada `connect` tras un `patch`
+  // o un cierre, aunque conserve el nodo y el objeto de config (mutado en el sitio). Se conecta aquí —lo mismo que haría
+  // la primera consulta por la primaria— para que la identidad se ate a la conexión que sirve AHORA, antes de cualquier SQL.
+  manager.connect(origin)
+  const live = node.connection
+  if (live === undefined || live === null) {
+    throw new AuthorizationConfigError(
+      `writeAuthorityPool: la conexión primaria '${origin}' no tiene una conexión viva en Lucid: la reserva de la ` +
+        `autoridad se deriva de ella y no hay otra vía (nunca el pool general).`
+    )
+  }
   let registry = registries.get(manager)
   if (registry === undefined) {
     registry = { next: 0, origins: new Map() }
     registries.set(manager, registry)
   }
   let entry = registry.origins.get(origin)
-  if (entry !== undefined && (entry.node !== node || entry.config !== node.config)) {
+  if (entry !== undefined && (entry.node !== node || entry.config !== node.config || entry.live !== live)) {
     for (const old of entry.names.values()) manager.close(old, true).catch(() => undefined)
     entry = undefined
   }
   if (entry === undefined) {
-    entry = { node, config: node.config, names: new Map() }
+    entry = { node, config: node.config, live, names: new Map() }
     registry.origins.set(origin, entry)
   }
   const key = `${lane.max}:${lane.acquireTimeoutMs}`

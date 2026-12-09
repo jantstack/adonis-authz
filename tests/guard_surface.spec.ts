@@ -7147,6 +7147,15 @@ test.group('GS · P · authority.write-lane (E3b · 2.5.3)', () => {
       const patched = writeLaneConnection(lane)!
       assert.notEqual(patched, name, red('tras patch() del origen la reserva no se re-derivó'))
       assert.deepEqual(manager.get(patched).config.connection, { filename: `${filename}.patch` }, red('la reserva re-derivada no lee la config nueva'))
+      // R1 (ronda de cierre · H-1): el MISMO objeto de config mutado en el sitio + patch(). Nodo y config son los de la
+      // derivación; solo cambia la conexión VIVA que Lucid crea al reconectar. Y la reserva no comparte su `connection`.
+      const same = manager.get(first).config
+      same.connection = { filename: `${filename}.mutado` }
+      manager.patch(first, same)
+      const mutated = writeLaneConnection(lane)!
+      assert.notEqual(mutated, patched, red('el mismo objeto de config mutado + patch(): la reserva no se re-derivó y sigue leyendo la base vieja'))
+      assert.deepEqual(manager.get(mutated).config.connection, { filename: `${filename}.mutado` }, red('la reserva re-derivada no lee la config mutada'))
+      assert.notStrictEqual(manager.get(mutated).config.connection, same.connection, red('la reserva comparte el objeto connection del origen (sin copia en profundidad)'))
       const config = manager.get(first).config
       await manager.release(first)
       rejects(() => writeLaneConnection(lane), 'origen soltado (nunca el pool general)')

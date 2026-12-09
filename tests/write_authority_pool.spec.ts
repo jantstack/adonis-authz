@@ -202,6 +202,23 @@ test.group('E3b · CA-13(c, d) · la derivación de la config de la reserva (pur
     assert.deepEqual(rootString.connection, write)
   })
 
+  test('R1 (ronda de cierre) · la config derivada NO comparte con el origen ningún objeto de conexión (copia en profundidad; las funciones, por referencia): mutar el origen en el sitio después de derivar no cambia la reserva', ({ assert }) => {
+    const typeCast = () => null
+    const ssl = { rejectUnauthorized: true, ca: ['a'] }
+    const origin: any = { client: 'pg', connection: { host: 'h', database: 'a', ssl, typeCast }, pool: { min: 1, max: 4 } }
+    const derived = deriveWriteAuthorityConfig(origin, LANE)
+    assert.notStrictEqual(derived.connection, origin.connection, 'la conexión, nunca el mismo objeto')
+    assert.notStrictEqual(derived.connection.ssl, ssl, 'ni sus objetos anidados')
+    assert.notStrictEqual(derived.connection.ssl.ca, ssl.ca, 'ni sus listas')
+    assert.strictEqual(derived.connection.typeCast, typeCast, 'las funciones, por referencia')
+    origin.connection.database = 'b'
+    ssl.ca.push('b')
+    assert.equal(derived.connection.database, 'a')
+    assert.deepEqual(derived.connection.ssl.ca, ['a'])
+    const withReplicas = deriveWriteAuthorityConfig({ ...origin, replicas: { write: { connection: { host: 'w', ssl } } } }, LANE)
+    assert.notStrictEqual(withReplicas.connection.ssl, ssl, 'con replicas.write, tampoco')
+  })
+
   test('(c) la config de origen sale INTACTA (deepEqual antes y después, funciones por referencia; también congelada) y el nombre de la reserva no lleva usuario, contraseña, host ni base', async ({ assert }) => {
     const afterCreate = () => {}
     const origin = {
@@ -602,6 +619,45 @@ test.group('E3b · C3 · la barrera del freeze y su lease por la reserva', (grou
         const roles = await rolesOn()
         await roles.grant()
         assert.notEqual(writeLaneConnection(writeAuthorityPoolFrom(POOL, undefined)), `${origin}${RESERVE_MARK}0`)
+      })
+    } finally {
+      await scratch.drop()
+    }
+  }).skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+
+  /**
+   * **R1 (ronda de cierre, H-1 del tester).** El consumidor muta EN EL SITIO el objeto de config de la primaria (otra
+   * base, congelada) y llama a `patch()` con el MISMO objeto: Lucid reconecta la primaria contra la base nueva y conserva
+   * nodo y objeto. Es el caso donde la identidad por la conexión VIVA del nodo es la ÚNICA defensa: nodo y config son los
+   * de la derivación (la identidad por nodo/config no ve nada) y la propiedad `connection` se REASIGNA (así ni compartir
+   * el objeto anidado con la reserva lo taparía).
+   */
+  test('CA-10(f) · R1: el MISMO objeto de config mutado en el sitio + patch() a otra base congelada: con la opción, las escrituras con { transaction } dan E_AUTHZ_FROZEN como apagada y freezeStatus ve el freeze', async ({ assert }) => {
+    const scratch = await frozenScratch()
+    try {
+      const own: any = suitePrimaryConfig()
+      if (own.connection !== null && typeof own.connection === 'object') own.connection = { ...own.connection }
+      await withOwnPrimary(own, async (origin) => {
+        const on = { roles: await rolesOn(), relations: relationsOn() }
+        const off = { roles: await rolesOn({ writeAuthorityPool: undefined }), relations: relationsOn({ writeAuthorityPool: undefined }) }
+        await on.roles.grant()
+        await on.relations.relate()
+        assert.isNull(await on.roles.manager.freezeStatus(), 'antes: la base de la suite no está congelada')
+        own.connection = (scratch.config as any).connection
+        ;(db as any).manager.patch(origin, own)
+        assert.strictEqual((db as any).manager.get(origin).config, own, 'el MISMO objeto (la identidad por config no lo ve)')
+        for (const [face, rig] of [['apagada', off], ['encendida', on]] as const) {
+          for (const [label, write] of [['grant', (o: unknown) => rig.roles.grant(o)], ['relate', (o: unknown) => rig.relations.relate(o)]] as const) {
+            const trx = await db.transaction()
+            try {
+              const error = await caught(() => write({ transaction: trx }))
+              assert.equal(error?.code, 'E_AUTHZ_FROZEN', `${face} · ${label} {transaction}: ${error?.code} ${error?.message}`)
+            } finally {
+              await trx.rollback()
+            }
+          }
+          assert.isNotNull(await rig.roles.manager.freezeStatus(), `${face}: freezeStatus ve el freeze de la base nueva`)
+        }
       })
     } finally {
       await scratch.drop()

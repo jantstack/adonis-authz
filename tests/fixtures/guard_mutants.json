@@ -8647,7 +8647,7 @@
       "authority.write-lane"
     ],
     "file": "src/shared/write_authority_pool.ts",
-    "find": "  if (entry !== undefined && (entry.node !== node || entry.config !== node.config)) {\n",
+    "find": "  if (entry !== undefined && (entry.node !== node || entry.config !== node.config || entry.live !== live)) {\n",
     "replace": "  if (entry !== undefined && false) {\n",
     "expectRed": [
       "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
@@ -9174,5 +9174,41 @@
     ],
     "driversWhy": "código compartido (el manager aplica la vista a cualquier driver que declare la capacidad); su diente sin OpenFGA es el caso fga:false de la propiedad",
     "note": "E3b · CA-21(b)/CA-22: sin el aviso de un driver que no declara la capacidad"
+  },
+  {
+    "id": "reserve.ignores-live-connection",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "  if (entry !== undefined && (entry.node !== node || entry.config !== node.config || entry.live !== live)) {\n",
+    "replace": "  if (entry !== undefined && (entry.node !== node || entry.config !== node.config)) {\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · R1 (ronda de cierre, H-1): la identidad no mira la conexión viva; el MISMO objeto de config mutado + patch() deja la reserva en la base vieja"
+  },
+  {
+    "id": "reserve.shares-connection",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "    connection: deepCopy(connection),\n",
+    "replace": "    connection,\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · R1 (ronda de cierre): la config derivada comparte el objeto connection del origen (sin copia en profundidad)"
   }
 ]

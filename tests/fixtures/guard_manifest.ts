@@ -1295,6 +1295,9 @@ export const GUARD_PROPERTIES: GuardProperty[] = [
       // C5 · la capacidad.
       'capability.ignored',
       'capability.no-warning',
+      // Ronda de cierre · R1: la identidad por la conexión viva y la copia en profundidad de la conexión.
+      'reserve.ignores-live-connection',
+      'reserve.shares-connection',
     ],
   },
 ]
