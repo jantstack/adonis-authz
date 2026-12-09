@@ -85,8 +85,11 @@ excepciones declaradas en Limits, cada una con su caso. La suite sigue corriendo
    nunca** (2.4.0-alpha.2, panel `{trx}`, veredicto (C)): `database` —roles L-3 y relaciones L-4—
    escribe la fila (y su «¿ya existe?») por la trx abierta de SU conexión (`assertCallerTransaction`:
    otra conexión, un `QueryClient` o el `db` entero ⇒ 500 `E_AUTHZ_CONFIG` sin una sentencia), y es
-   «los dos o ninguno» juzgado por CENSO en pool ≥ 2; el freeze, el catálogo, `resolveChain`, F-05 y
-   `assertWrite` se leen por la conexión del motor ANTES de la primera sentencia por la trx.
+   «los dos o ninguno» juzgado por CENSO en pool ≥ 2; el freeze, el catálogo, F-05 y `assertWrite`
+   se leen por la conexión del motor ANTES de la primera sentencia por la trx —con `writeAuthorityPool`,
+   el freeze y el catálogo de las escrituras, por la reserva derivada de la conexión de escritura viva de
+   la primaria—; `resolveChain` lo da el consumidor, y en sus unidades de trabajo lo lee por su trx
+   (D-9): eso no es autoridad del paquete y no va por la reserva.
    **Precisión (R1):** el gate de profundidad de grupos de `database` lee el grafo por la trx del
    llamante; es dato de la escritura, como el «¿ya existe?», y no decide permisos. En
    REPEATABLE READ (MySQL por defecto, o PG si el llamante lo elige) la ventana de la carrera
@@ -176,7 +179,11 @@ excepciones declaradas en Limits, cada una con su caso. La suite sigue corriendo
     congelado» y era un bypass medido en los tres motores. Con pool 1 la barrera es **503
     `E_AUTHZ_BACKEND_TIMEOUT` a `freezeTimeoutMs`** (deadline TOTAL con la espera del pool; el `timeout()`
     de knex solo cuenta con conexión y `acquireConnectionTimeout` eran 60 s medidos), nunca un cuelgue ni un
-    bypass ⇒ **`{ transaction }` exige pool ≥ 2** (decisión del dueño 2026-09-01 (3)).
+    bypass ⇒ **`{ transaction }` exige pool ≥ 2** (decisión del dueño 2026-09-01 (3)); la regla completa es
+    «una conexión más que las escrituras simultáneas»: **`pool.max > N`** para N escrituras a la vez. Con
+    `writeAuthorityPool` todo el SQL de la fila del freeze (barrera, acquire, renovación, release, estado) va
+    por la reserva y la regla pasa a **`pool.max ≥ N`**, o `pool.max ≥ N·k` si tus lecturas dentro de la
+    transacción piden `k` conexiones a la vez (D-9).
 15. **La contención cubre las NUEVE escrituras, contra origen y destino** (3D · M3). `within` vale en
     `grant`/`revoke`/`deny`/`removeDeny` (contra el scope), `scopes.moved` (contra el padre nuevo Y la cadena
     ACTUAL del hijo, en fresco: se notifica ANTES de recolgar la fila), `scopes.attached` (contra el padre y, si el
@@ -738,7 +745,7 @@ excepciones declaradas en Limits, cada una con su caso. La suite sigue corriendo
   falla no está acotado por el ciclo y lo aparcado no se aplica nunca (la frase del README corregida
   en 3b-2h, con caso). Y `verify` (3b-3) es **read-only por contrato**: un `--fix` sería un mecanismo de
   concesión (S18) y queda prohibido.
-- **`{ transaction }` es una CAPACIDAD declarada con dos puertas, exige pool ≥ 2 y `openfga` la rechaza**
+- **`{ transaction }` es una CAPACIDAD declarada con dos puertas, exige una conexión más que las escrituras simultáneas (`pool.max > N`; pool ≥ 2 como mínimo) y `openfga` la rechaza**
   (2.4.0-alpha.2, panel `{trx}` → veredicto (C); decisiones del dueño 2026-09-01 (3)). `transactionalWrites`
   —MISMO nombre en `AuthorizationDriverCapabilities` y `RelationsDriverCapabilities`— significa EXACTAMENTE
   «los dos o ninguno con TU transacción», jamás «no se pierde»; sin valor intermedio. **Puerta 1**, por
@@ -766,6 +773,13 @@ excepciones declaradas en Limits, cada una con su caso. La suite sigue corriendo
   ampliado, de `resolveChain` y de terceros) y el grupo L-6 de `contract.spec.ts` (la receta por dirección
   MEDIDA contra el `:8101`: no compone, el paquete no la automatiza, Lucid TRAGA lo que lanza un
   `after('commit')`, «dentro» exige pool ≥ 2 también con `openfga` porque la barrera es SQL).
+  **Con `writeAuthorityPool` (2.5.3, E3b)** las lecturas de autoridad ya no cuentan contra el pool del llamante y
+  `pool.max ≥ N` basta, mientras (1) el árbol de scopes se lea por su transacción (D-9), (2) sus lecturas dentro de
+  la transacción no pidan más conexiones (`k` a la vez ⇒ `pool.max ≥ N·k`), (3) toda escritura lleve
+  `{ transaction }` y (4) el hook `onWrite` no lea por `db`. Conexiones por proceso: `pool.max +
+  writeAuthorityPool.max` (+1 por proceso que releva el outbox, solo PG/MySQL). `:memory:` rechaza la opción; en un
+  fichero SQLite solo evita que la autoridad espere al pool del llamante. Bajo `beginGlobalTransaction` la reserva
+  no ve las filas sin confirmar (los dos 503 y el freeze confirmado, en el CHANGELOG de 2.5.3).
 - **Regla D15 (plan 2.5, decisión del dueño 2026-10-14): desde 2.5.0 toda clave NUEVA de `AuthorizationDriverCapabilities`
   y de `RelationsDriverCapabilities` es OPCIONAL (`?:`), se normaliza a `false` (`normalize*Capabilities`: solo `true` es
   `true`) y entra con su par de caras en el juez.** Hasta 2.5.0 una clave nueva podía ser obligatoria; después, una clave
@@ -880,6 +894,7 @@ sobre el puerto, los errores y `src/shared/`).
 | `src/expiry.ts` | Los tres estados de `expiresAt` (`resolveGrantExpiry`, `sameInstant`, `toExpiryDate`, `expiryChanged`); `now` inyectable (default `systemClock()`). |
 | `src/clock.ts` | **El reloj** (2.5 · J1): `Clock`, `systemClock` = el ÚNICO `new Date()`/`Date.now()` de `src/` fuera de `src/testing/` (grep en `tests/clock.spec.ts`). Ambos drivers aceptan `now?` e implementan `withClock(now)` (vista por prototipo); el manager aplica `config.clock` al resolver el driver (500 `E_AUTHZ_CONFIG` sin `withClock`) y las vistas de `forRequest()` lo comparten. Caducidad ESTRICTA: lo que vence ahora no cuenta (`expires_at > now`; `current_time < valid_until`). |
 | `src/shared/backend_guard.ts` | Clasificación de fallos compartida: `guardSql` (503 + deadline; también lo usa el catálogo), `withDeadline`, `isSqlDriverError` (K12), `resolveChain`/`assertKnownScope` (árbol: `null` ⇒ desconocido; lanza, cadena vacía, elemento inválido o elemento 0 ≠ scope pedido ⇒ 503; devuelve la cadena CANÓNICA), `canonicalScope` (revoke/removeDeny/purge: la fila si el árbol la conoce, el scope tal cual si no o sin resolutor), `rootOnlyResolver` (sin resolutor solo existe `app`); **L-3/L-4**: `isUniqueViolation` (PG `23505`, MySQL `1062`, SQLite `SQLITE_CONSTRAINT*`) e `isDeadlock` (PG `40P01`/`40001`, MySQL `1213`), mirando la cadena de `cause` — lo que convierte el choque dentro de la trx del llamante en 409 y no en 503. |
+| `src/shared/write_authority_pool.ts` | **La reserva de autoridad de las escrituras** (2.5.3 · E3b, opción `writeAuthorityPool`): `writeLaneConnection(carril)` devuelve un NOMBRE de conexión (jamás un cliente) derivado de la conexión de escritura VIVA de la primaria (la instantánea de su knex, no el config del nodo, que es mutable sin `patch()`); se RE-DERIVA si cambian el nodo, su config o la conexión viva, y si no se alcanza es 500 `E_AUTHZ_CONFIG` (nunca el pool general ni la trx del llamante); lista blanca de `:memory:`. |
 | `src/shared/transaction_guard.ts` | **`assertCallerTransaction(operation, transaction, { connection })`** (L-1 · 🟠 9, exportado desde `index.ts` en L-2): devuelve el `trx` tipado (`CallerTransaction`) o `undefined`; 500 `E_AUTHZ_CONFIG` nombrando la operación y las DOS conexiones si (1) no tiene `.from()`/`.table()`, (2) es el `db` de Lucid entero, (3) no es una transacción ABIERTA (`isTransaction !== true`: un `QueryClient` confirma cada sentencia sola) o (4) su `connectionName` no es la de quien escribe. UNA función, tres llamadores: `sqlScopeOutbox.enqueue`, `DatabaseAuthorizationDriver.writer()` (L-3) y `DatabaseRelationsDriver.#writer()` (L-4). «Los dos o ninguno» solo es verdad en la misma conexión. **(4) desde alpha.8**: una trx YA CERRADA (`isCompleted === true`; Lucid conserva `isTransaction === true`) ⇒ 500 nombrando la operación, antes 503 desde knex. |
 | `src/catalog/catalog.ts` | `syncAuthzCatalog` (**devuelve `CatalogSyncReport`** desde 3E: `shadowedByGlobal` + `assignableAtViolations`, reportar y seguir; `syncCatalogs` ⇒ `{ count, ...reporte }` y el comando lo avisa; prune de vínculos por defecto; colisiones también contra la BD; 503 con la BD caída; escribe vía `withAuthzCatalogWrite` —la versión sube como última sentencia de su transacción— e invalida el memo del proceso al terminar; **solo roles globales** —3B · B6: upsert por `(slug, scope_type, owner = 'global')`, colisión con un local ⇒ 422, rank/vínculos de locales intactos—; `assignable_at` de permisos —B5: el config manda, `assertAssignableAt` dentro del spec y contra la BD—), `diffAuthzCatalog` (+ `assignableAtMismatches`, `shadowedByGlobal`/`shadowedByAncestor` —3F · S3: ensombrecidos por AUTORIDAD, se listan (`formatShadowedRoles`) y NO son deriva; 3b-1 · T-3b: UNA entrada por rol ensombrecido, nombrando al ensombrecedor MÁS AUTORIZADO (el ancestro más alto), y `runCatalogDiff` acumula las de TODOS los catálogos con deduplicación (la fuente por spec de `shadowedByGlobal` hacía invisible la del catálogo #2)—, `ambiguousRoles` —solo lo que la autoridad no ordena: deriva con exit ≠ 0—, `scopedRoles` informativo; `storedAssignableAt` normaliza igual que el sync —N5—)/`runCatalogDiff` (`failOnShadows`, 3G · X3)/`syncCatalogs` (catálogos disjuntos o 422 `E_AUTHZ_CATALOG_CONFLICT`), `encodeAssignableAt`, `formatScopedRoles`; **`projection?: CatalogProjection` INYECTADA** (3b-2a · A5: este módulo es la ruta solo-database y no puede importar openfga —regla 3—; valida que el catálogo resultante sea publicable ANTES de escribir y espeja los vínculos rol→permiso DESPUÉS del commit, con el informe en `report.projection`). |
 | `src/catalog/catalog_cache.ts` | **Memo del catálogo** (2A; versión compartida 2D · F1): `CatalogView` con `role()` ⇒ el rol GLOBAL `CatalogRole` `{ uuid, slug, scopeType, owner, rank }`, `roleVisible(slug, scopeType, chainKeys)` (3B: el global o el local con owner en la cadena; **más de uno ⇒ 422 `E_AUTHZ_AMBIGUOUS_ROLE`**, 3D · M1), `rolesNamed`, `roleByUuid`, `rolesFor(scopeType, ownerKeys)`, `rolesGranting` (refs con `owner`), `rolePermissionsOf(uuid)`, `permission()` ⇒ `{ uuid, assignableAt }`, `topGlobalRank`, `GLOBAL_OWNER_KEY`, `isRoleVisibleWith`, `parseAssignableAt` (corrupto ⇒ 500); `CatalogCache` (carga perezosa de `authz_*`, 3 consultas con deadline; nunca hechos ni decisiones), revalidación contra `authz_catalog_version` por `view()` (`revalidate: 'always' \| { everyMs }`, ventana con reloj monótono e inyectable `now` solo en tests; recarga si la fila va por delante; sin fila legible ⇒ 503 «migración 2.0 no aplicada»), `readAuthzCatalogVersion()`, `readLocalRoles()` (3b-0 · Z2: TODOS los roles locales LEÍDOS DE LA BASE, con sus permisos y su nº de asignaciones VIGENTES —3b-0b · AA1—, para `prune-orphans`; orden estable por uuid —3F · U5: el orden de `role_purged` se reproduce igual en los tres motores—; cota `DEFAULT_MAX_LOCAL_ROLES` = 10 000 ⇒ 500, nunca lista parcial —3b-0b · AB2), `withAuthzCatalogWrite(fn)` (LA forma de escribir `authz_*` a mano: **cerrojo sobre la fila de versión al principio** —3D · M2, PG/MySQL— + transacción + bump al final, dentro; el canal entre procesos y el serializador del catálogo) y `bumpAuthzCatalogVersion(trx)` (exige el trx; 500 sin él), `assertCatalogOptions` (`catalog` + `catalogRevalidate` ⇒ 500), `invalidateAuthzCatalog()` (contador del proceso), `invalidate()` de instancia por generación (una carga en vuelo no la pierde). Ambos drivers lo usan (`catalog` o `catalogRevalidate`) tomando UNA foto por operación; `purgeScope` lee SQL en fresco. Caso negativo fijado: escribir `authz_*` sin subir la versión no se ve. |
@@ -1046,4 +1061,5 @@ Resumen operativo:
 11. **Capacidades desde 2.5.0 (D15)**: toda clave nueva de capabilities es `?:`, se normaliza a `false` y entra con su par
     (ver la regla de higiene «Regla D15»). Una operación nueva del puerto de relaciones nace ROJA en la guardia de
     superficie hasta tener fila, `INVOKE`, variantes F-05 y mutantes (lote A: `checkMany` lo hizo así; la columna
-    `partition` afirma el 422 de D4 desde entonces).
+    `partition` afirma el 422 de D4 desde entonces). La capacidad `writeAuthorityPool` (2.5.3) es D15 y solo de
+    roles (`database` la declara; `openfga` y los drivers que no la declaran siguen en el pool general).

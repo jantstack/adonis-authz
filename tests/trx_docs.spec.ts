@@ -214,7 +214,9 @@ test.group('L-6 · el README dice lo de L-6 con estas palabras (la receta, el fr
     assert.include(text, 'never through your transaction')
     assert.include(text, 'a snapshot taken before the freeze does not skip it')
     assert.include(text, 'as long as your transaction')
-    assert.include(text, 'requires a pool of at least 2')
+    assert.include(text, 'needs one more connection than the writes you run at once')
+    assert.include(text, 'pool.max > N')
+    assert.include(text, '`pool.max ≥ N` is enough')
   })
 
   test('el límite de resolveChain dentro de una transacción (§6.2) con su receta: el árbol se juzga contra el estado PRE-transacción; quien mueva el árbol Y escriba hechos en la misma transacción notifica scopes.* ANTES (y con outbox, encola)', async ({
