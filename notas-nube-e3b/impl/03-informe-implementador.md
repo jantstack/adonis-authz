@@ -507,3 +507,87 @@ Los logs están en `impl/R1-rojo.{pg,mysql,sqlite-file}.log`.
 | guardia de superficie | 300 / 300 |
 
 Docker respondió en toda la ronda.
+
+## Segunda ronda de cierre · R2 (`7685e93`)
+
+Modelo: opus (Claude Opus 5.5). Solo se corrige el MEDIO de `impl/07-reataque.md`; sus BAJO no se tocan.
+
+### El fallo
+
+Con la opción encendida y la primaria ya conectada, el consumidor muta en el sitio su objeto de config hacia otra base
+y NO llama a `patch()`. Una reserva derivada después (la primera, o con otro tamaño) leía la base del objeto mutado,
+mientras la primaria seguía escribiendo en la suya.
+
+### La corrección: salida (a), derivar de la instantánea de la conexión viva
+
+En `src/shared/write_authority_pool.ts`, `writeLaneConnection` ya no deriva de `node.config`. Deriva de lo que usa el
+knex de escritura vivo de Lucid. Todo se alcanza por tipos públicos:
+
+- `node.connection.client` es el knex de escritura (`ConnectionContract.client?: Knex`).
+- En él, `client.client.config` es el objeto que Lucid le pasó al conectar, `getWriteConfig()` con `log` y
+  `debug: false`. Su raíz es una copia hecha en ese momento.
+- `client.client.connectionSettings` es la copia en profundidad que knex hizo de la conexión (tipado en
+  `Knex.Client`). La contraseña va como propiedad no enumerable y se recupera.
+- Si la conexión era una función, se usa la función que Lucid le pasó (`config.connection`).
+- Se quita el `log` de Lucid y se conserva el `debug` del consumidor.
+- `client: 'libsql'`: Lucid lo cambia por su clase al conectar, y aquí se vuelve al nombre.
+- Si nada de eso se alcanza: 500 `E_AUTHZ_CONFIG`. Nunca se cae a `node.config`.
+
+No hace falta (b), la detección del desajuste: con (a) la reserva sigue a la primaria viva.
+
+Límite declarado: lo que queda compartido entre `node.config` y la instantánea es lo ANIDADO que no sea la conexión,
+sobre todo el objeto `pool`, porque la raíz es una copia superficial. Mutar en el sitio `pool.afterCreate` después de
+conectar seguiría pasando a una reserva derivada después. No cambia el host ni la base; sí puede cambiar el
+`search_path`. No se cubre en R2.
+
+CHANGELOG sin tocar: «derives … from the write configuration of the primary connection» sigue siendo cierto.
+
+### Tests, vistos en ROJO antes de la corrección [E]
+
+Logs en `impl/R2-rojo.{pg,mysql,sqlite-file}.log`.
+
+- **CA-10(g)**:
+  - Montaje: la primaria propia apunta a una base congelada (creada con `create database` por el ayudante) y ya está
+    conectada. Su `connection` se reasigna a la base de la suite, que está libre, sin `patch()`. La reserva se deriva
+    después.
+  - Esperado: con la opción apagada y encendida, `grant` y `relate` con `{ transaction }` dan `E_AUTHZ_FROZEN`, y
+    `freezeStatus()` no es `null`.
+  - Rojo con la opción encendida: `E_AUTHZ_BACKEND_UNAVAILABLE` en `grant`. La barrera pasó leyendo la base libre y el
+    insert fue a la congelada, sin catálogo.
+  - Es la única defensa: es la primera derivación, así que la identidad no interviene.
+  - Desviación en el montaje: mi primer intento salió verde por error del test, porque `suitePrimaryConfig()` leía ya
+    la primaria propia. Se corrigió leyendo la base libre antes de `withOwnPrimary`, y entonces salió el rojo.
+- **Guardia, sección (6)**: el mismo objeto mutado sin `patch()` y una reserva de otro tamaño derivada después; tiene
+  que leer el fichero de la conexión viva.
+- **Guardia, sección (2)**: un caso puro nuevo de la copia en profundidad. Con R2, el caso de R1 (`same.connection`)
+  ya no es la única defensa de `reserve.shares-connection`, porque la conexión llega copiada de knex. Ese assert de R1
+  no se tocó; se añadió este.
+
+### Mutantes [E]
+
+| Mutante | Muere en (`:memory:` y sqlite-file) |
+|---|---|
+| `reserve.derive-from-node-config` (nuevo) | «una reserva derivada después de mutar la config sin patch() lee otra base que la primaria viva» |
+| `reserve.shares-connection` | ahora muere en el caso puro nuevo: «la derivación comparte el objeto connection del origen» |
+| `reserve.ignores-live-connection` | sigue muerto |
+| `reserve.no-revalidate` | sigue muerto |
+
+- En PG, el mutante nuevo pone rojo CA-10(g) con el mismo error del fallo [E].
+- Ningún assert existente cambiado; ningún `find` reescrito en R2.
+
+### Verificación sobre `7685e93` [E]
+
+| Comprobación | Resultado |
+|---|---|
+| typecheck | limpio |
+| suite `:memory:` | 2397 / 0 / 69 |
+| suite sqlite-file | 2455 / 0 / 35 |
+| suite PG | 2587 / 0 / 8 (P13 pasó) |
+| suite MySQL | 2610 / 0 / 10 |
+| `check:guard-mutants` | 508 / 508 en cada pata |
+| `check:flag-mutants` | 47 / 47 (1 pendiente 2.6, ya existía) |
+| `check:purity` | verde |
+| `build` | exit 0 |
+| guardia de superficie | 300 / 300 |
+
+Docker respondió todo el tiempo.
