@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.5.3] — unreleased
+## [2.5.3] — 2026-12-09
 
 ### A small reserved pool for the authority of writes (`writeAuthorityPool`, off by default)
 
@@ -64,7 +64,7 @@ per process relaying the outbox, on PostgreSQL and MySQL).
 visible difference is one more key in `capabilities()`: `writeAuthorityPool`, `true` for `database` and `false` for
 drivers that do not declare it).
 
-## [2.5.2] — 2026-12-05
+## [2.5.2] — 2026-12-05 (not published to npm; ships in 2.5.3)
 
 ### Replicas · the authority is always read from the write connection
 
