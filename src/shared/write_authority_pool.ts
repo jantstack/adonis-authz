@@ -110,6 +110,41 @@ function deepCopy(value: any): any {
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, deepCopy(inner)]))
 }
 
+/**
+ * **Lo que usa la conexión de escritura VIVA** (segunda ronda de cierre · R2): la reserva se deriva de la instantánea que
+ * Lucid y knex tomaron al conectar la primaria, no de `node.config`, que el consumidor puede haber mutado después sin
+ * `patch()` (la primaria sigue en su base: knex copió la conexión al conectar). Por tipos públicos: `Connection.client`
+ * (el knex de escritura de Lucid) y, en él, `client.config` (el objeto que Lucid le pasó al conectar: su raíz es una
+ * copia hecha entonces) y `client.connectionSettings` (la copia en profundidad de la conexión que hizo knex; la
+ * contraseña va como propiedad oculta) o la función de conexión que Lucid le pasó, si era una función. Si no se alcanza, 500
+ * `E_AUTHZ_CONFIG`: nunca se cae a `node.config`.
+ */
+function liveWriteSource(live: any, nodeConfig: any, origin: string): any {
+  const knexClient = live?.client?.client
+  const config = knexClient?.config
+  let connection: unknown
+  if (typeof config?.connection === 'function') {
+    connection = config.connection
+  } else if (typeof knexClient?.connectionSettings === 'string') {
+    connection = knexClient.connectionSettings
+  } else if (knexClient?.connectionSettings !== null && typeof knexClient?.connectionSettings === 'object') {
+    const settings = knexClient.connectionSettings
+    const copy = deepCopy(settings)
+    for (const key of Object.getOwnPropertyNames(settings)) if (!Object.hasOwn(copy, key)) copy[key] = deepCopy(settings[key])
+    connection = copy
+  }
+  if (config === null || typeof config !== 'object' || connection === undefined) {
+    throw new AuthorizationConfigError(
+      `writeAuthorityPool: no se alcanza la configuración con la que está conectada la primaria '${origin}' (el knex de ` +
+        `escritura de Lucid): la reserva de la autoridad se deriva de ella y no hay otra vía (nunca el pool general).`
+    )
+  }
+  const { log: _log, debug: _debug, ...root } = config
+  // Lucid cambia `client: 'libsql'` por su clase al conectar; la reserva se registra con el nombre, como el origen.
+  const client = typeof root.client === 'function' && nodeConfig?.client === 'libsql' ? 'libsql' : root.client
+  return { ...root, ...(nodeConfig?.debug !== undefined ? { debug: nodeConfig.debug } : {}), client, connection }
+}
+
 interface Entry {
   /** El nodo del `ConnectionManager`, su objeto de config y su conexión viva tal como estaban al derivar. */
   node: object
@@ -171,7 +206,7 @@ export function writeLaneConnection(lane: WriteAuthorityPool | undefined): strin
   const key = `${lane.max}:${lane.acquireTimeoutMs}`
   let name = entry.names.get(key)
   if (name === undefined) {
-    const derived = deriveWriteAuthorityConfig(node.config, lane, origin)
+    const derived = deriveWriteAuthorityConfig(liveWriteSource(live, node.config, origin), lane, origin)
     do name = `${origin}${RESERVE_MARK}${registry.next++}`
     while (manager.has(name))
     manager.add(name, derived)

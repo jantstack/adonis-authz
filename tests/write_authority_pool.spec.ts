@@ -632,6 +632,42 @@ test.group('E3b · C3 · la barrera del freeze y su lease por la reserva', (grou
    * de la derivación (la identidad por nodo/config no ve nada) y la propiedad `connection` se REASIGNA (así ni compartir
    * el objeto anidado con la reserva lo taparía).
    */
+  /**
+   * **R2 (segunda ronda de cierre, MEDIO del re-ataque).** La primaria YA está conectada a una base congelada; el
+   * consumidor muta en el sitio su objeto de config hacia la base de la suite (libre) SIN `patch()`: la primaria sigue en
+   * la congelada (knex copió la conexión al conectar). La reserva se deriva DESPUÉS por primera vez. Es el caso donde
+   * derivar de la conexión VIVA es la ÚNICA defensa: no hay re-derivación (es la primera), así que la identidad no entra.
+   */
+  test('CA-10(g) · R2: primaria conectada a una base congelada, su config mutada en el sitio SIN patch() hacia otra base y la reserva derivada después: las escrituras con { transaction } dan E_AUTHZ_FROZEN como apagada y freezeStatus ve el freeze', async ({ assert }) => {
+    const scratch = await frozenScratch()
+    try {
+      const own: any = { ...(scratch.config as any) }
+      own.connection = { ...own.connection }
+      const free = { ...(suitePrimaryConfig() as any).connection }
+      await withOwnPrimary(own, async (origin) => {
+        await db.connection(origin).rawQuery('select 1')
+        own.connection = free
+        assert.strictEqual((db as any).manager.get(origin).config, own, 'sin patch(): el nodo conserva el mismo objeto, ya mutado')
+        const off = { roles: await rolesOn({ writeAuthorityPool: undefined }), relations: relationsOn({ writeAuthorityPool: undefined }) }
+        const on = { roles: await rolesOn(), relations: relationsOn() }
+        for (const [face, rig] of [['apagada', off], ['encendida', on]] as const) {
+          for (const [label, write] of [['grant', (o: unknown) => rig.roles.grant(o)], ['relate', (o: unknown) => rig.relations.relate(o)]] as const) {
+            const trx = await db.transaction()
+            try {
+              const error = await caught(() => write({ transaction: trx }))
+              assert.equal(error?.code, 'E_AUTHZ_FROZEN', `${face} · ${label} {transaction}: ${error?.code} ${error?.message}`)
+            } finally {
+              await trx.rollback()
+            }
+          }
+          assert.isNotNull(await rig.roles.manager.freezeStatus(), `${face}: freezeStatus ve el freeze de la base donde se escribe`)
+        }
+      })
+    } finally {
+      await scratch.drop()
+    }
+  }).skip(ENGINE === 'sqlite', 'pool 1: la opción da 500 (CA-15)')
+
   test('CA-10(f) · R1: el MISMO objeto de config mutado en el sitio + patch() a otra base congelada: con la opción, las escrituras con { transaction } dan E_AUTHZ_FROZEN como apagada y freezeStatus ve el freeze', async ({ assert }) => {
     const scratch = await frozenScratch()
     try {

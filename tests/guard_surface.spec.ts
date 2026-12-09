@@ -7111,6 +7111,10 @@ test.group('GS · P · authority.write-lane (E3b · 2.5.3)', () => {
     assert.strictEqual(derived.pool.afterCreate, afterCreate, red('el afterCreate del origen se perdió (search_path, pragmas)'))
     assert.equal(derived.pool.idleTimeoutMillis, 7, red('el resto del pool del consumidor'))
     assert.isTrue(Object.hasOwn(origin, 'replicas') && origin.pool.min === 2, red('la derivación mutó el origen'))
+    // R2: la derivación pura tampoco comparte la conexión (sin replicas, sin fusión que la copie de paso).
+    const r2Plain = { client: 'pg', connection: { host: 'h', ssl: { ca: ['a'] } } }
+    const r2PlainDerived = deriveWriteAuthorityConfig(r2Plain, { max: 3, acquireTimeoutMs: 4000 }, 'primaria')
+    assert.isTrue(r2PlainDerived.connection !== r2Plain.connection && r2PlainDerived.connection.ssl !== r2Plain.connection.ssl, red('la derivación comparte el objeto connection del origen (sin copia en profundidad)'))
 
     // (3) `:memory:` por lista blanca; (4) la espera estrictamente menor que el plazo.
     for (const filename of [':memory:', ':MEMORY:', '', 'file::memory:', 'file::memory:?cache=shared', 'file:x?mode=memory']) {
@@ -7156,6 +7160,11 @@ test.group('GS · P · authority.write-lane (E3b · 2.5.3)', () => {
       assert.notEqual(mutated, patched, red('el mismo objeto de config mutado + patch(): la reserva no se re-derivó y sigue leyendo la base vieja'))
       assert.deepEqual(manager.get(mutated).config.connection, { filename: `${filename}.mutado` }, red('la reserva re-derivada no lee la config mutada'))
       assert.notStrictEqual(manager.get(mutated).config.connection, same.connection, red('la reserva comparte el objeto connection del origen (sin copia en profundidad)'))
+      // R2 (segunda ronda de cierre): el objeto de config mutado en el sitio SIN patch() (la primaria sigue en su base) y
+      // una reserva derivada DESPUÉS (otro tamaño: primera derivación de esa clave): se deriva de la conexión VIVA.
+      same.connection = { filename: `${filename}.sinpatch` }
+      const late = writeLaneConnection(writeAuthorityPoolFrom({ max: 3 }, undefined)!)!
+      assert.deepEqual(manager.get(late).config.connection, { filename: `${filename}.mutado` }, red('una reserva derivada después de mutar la config sin patch() lee otra base que la primaria viva'))
       const config = manager.get(first).config
       await manager.release(first)
       rejects(() => writeLaneConnection(lane), 'origen soltado (nunca el pool general)')

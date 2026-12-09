@@ -1,0 +1,45 @@
+[suite] motor SQL: pg (authz_test_269fc319)
+✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✔✖✔✔✔✔✔✔✔✔authz: writeAuthorityPool con dos tamaños de reserva para la misma conexión 'primary' (2:4000 y 2:800; max:acquireTimeoutMs): son 2 conexiones más. Usa la misma opción en todos los managers para compartir una sola reserva.
+✔✔✔[suite] base destruida: authz_test_269fc319
+
+ ERRORS 
+
+❯ E3b · C3 · la barrera del freeze y su lease por la reserva / CA-10(g) · R2: primaria conectada a una base congelada, su config mutada en el sitio SIN patch() hacia otra base y la reserva derivada después: las escrituras con { transaction } dan E_AUTHZ_FROZEN como apagada y freezeStatus ve el freeze
+
+- Expected  - 1
++ Received  + 1
+
+- E_AUTHZ_FROZEN
++ E_AUTHZ_BACKEND_UNAVAILABLE
+
+[31mℹ AssertionError: encendida · grant {transaction}: E_AUTHZ_BACKEND_UNAVAILABLE El backend de autorización 'database' no respondió (grant.insert): expected 'E_AUTHZ_BACKEND_UNAVAILABLE' to equal 'E_AUTHZ_FROZEN'[39m
+
+ ⁃ at Assert.equal [33m(node_modules/@japa/assert/build/index.js:69:19)[39m
+ ⁃ at <anonymous> [33m(tests/write_authority_pool.spec.ts:658:22)[39m
+
+   [2m653[22m [2m┃[22m          [31mfor[0m ([31mconst[0m [face[34m,[0m rig] [31mof[0m [[[32m'apagada'[0m[34m,[0m off][34m,[0m [[32m'encendida'[0m[34m,[0m on]] [31mas[0m [31mconst[0m) {
+   [2m654[22m [2m┃[22m            [31mfor[0m ([31mconst[0m [label[34m,[0m write] [31mof[0m [[[32m'grant'[0m[34m,[0m (o[34m:[0m unknown) [31m=>[0m rig[34m.[0mroles[34m.[0m[35mgrant[0m(o)][34m,[0m [[32m'relate'[0m[34m,[0m (o[34m:[0m unknown) [31m=>[0m rig[34m.[0mrelations[34m.[0m[35mrelate[0m(o)]] [31mas[0m [31mconst[0m) {
+   [2m655[22m [2m┃[22m              [31mconst[0m trx [34m=[0m [31mawait[0m db[34m.[0m[35mtransaction[0m()
+   [2m656[22m [2m┃[22m              [31mtry[0m {
+   [2m657[22m [2m┃[22m                [31mconst[0m error [34m=[0m [31mawait[0m [35mcaught[0m(() [31m=>[0m [35mwrite[0m({ transaction[34m:[0m trx }))
+ [41m❯ 658 ┃                assert.equal(error?.code, 'E_AUTHZ_FROZEN', `${face} · ${label} {transaction}: ${error?.code} ${error?.message}`)[49m
+   [2m659[22m [2m┃[22m              } [31mfinally[0m {
+   [2m660[22m [2m┃[22m                [31mawait[0m trx[34m.[0m[35mrollback[0m()
+   [2m661[22m [2m┃[22m              }
+   [2m662[22m [2m┃[22m            }
+   [2m663[22m [2m┃[22m            assert[34m.[0m[35misNotNull[0m([31mawait[0m rig[34m.[0mroles[34m.[0mmanager[34m.[0m[35mfreezeStatus[0m()[34m,[0m [32m`[0m[31m${[0mface[31m}[0m[32m: freezeStatus ve el freeze de la base donde se escribe`[0m)
+
+[2m ⁃ at [3mprocess.processTicksAndRejections[23m ([3mnode:internal/process/task_queues:104:5[23m)[22m
+ ⁃ at async withOwnPrimary [33m(tests/helpers/write_authority.ts:118:12)[39m
+ ⁃ at async Object.executor [33m(tests/write_authority_pool.spec.ts:647:7)[39m
+ ⁃ at async #wrapTestInTimeout [33m(node_modules/@japa/core/build/index.js:680:4)[39m
+ ⁃ at async TestRunner.run [33m(node_modules/@japa/core/build/index.js:710:4)[39m
+ ⁃ at async Test$1.exec [33m(node_modules/@japa/core/build/index.js:918:3)[39m
+ ⁃ at async GroupRunner.run [33m(node_modules/@japa/core/build/index.js:259:4)[39m
+ ⁃ at async Group$1.exec [33m(node_modules/@japa/core/build/index.js:354:3)[39m
+[1/1]─
+
+ FAILED 
+
+Tests  33 passed, 1 failed (34)
+ Time  4s

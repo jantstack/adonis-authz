@@ -1298,6 +1298,8 @@ export const GUARD_PROPERTIES: GuardProperty[] = [
       // Ronda de cierre · R1: la identidad por la conexión viva y la copia en profundidad de la conexión.
       'reserve.ignores-live-connection',
       'reserve.shares-connection',
+      // Segunda ronda de cierre · R2: derivar de la conexión viva, no de node.config.
+      'reserve.derive-from-node-config',
     ],
   },
 ]

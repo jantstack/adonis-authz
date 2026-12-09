@@ -9210,5 +9210,23 @@
     ],
     "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
     "note": "E3b · R1 (ronda de cierre): la config derivada comparte el objeto connection del origen (sin copia en profundidad)"
+  },
+  {
+    "id": "reserve.derive-from-node-config",
+    "properties": [
+      "authority.write-lane"
+    ],
+    "file": "src/shared/write_authority_pool.ts",
+    "find": "    const derived = deriveWriteAuthorityConfig(liveWriteSource(live, node.config, origin), lane, origin)\n",
+    "replace": "    const derived = deriveWriteAuthorityConfig(node.config, lane, origin)\n",
+    "expectRed": [
+      "GS · P · authority.write-lane · con writeAuthorityPool la autoridad de las escrituras sale por la reserva derivada de la primaria ACTUAL (writeLaneConnection devuelve un NOMBRE, nunca un cliente, el pool general ni la trx del llamante): sin replicas, con min: 0, max, acquireTimeoutMillis y el afterCreate del origen, nunca de un SQLite en memoria, re-derivada por referencia tras patch o release + add con un nombre que no pisa uno ajeno, y un fallo es 500 E_AUTHZ_CONFIG; apagada no deriva nada"
+    ],
+    "drivers": [
+      "database",
+      "openfga"
+    ],
+    "driversWhy": "código compartido (la reserva la usan los managers con cualquier driver: la barrera del freeze es del manager); su diente sin OpenFGA es el caso fga:false de la propiedad",
+    "note": "E3b · R2 (segunda ronda de cierre): la reserva se deriva de node.config (mutable sin patch()) y no de la conexión viva de la primaria"
   }
 ]
