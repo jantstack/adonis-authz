@@ -1,5 +1,69 @@
 # Changelog
 
+## [2.5.3] — unreleased
+
+### A small reserved pool for the authority of writes (`writeAuthorityPool`, off by default)
+
+**Problem.** With `{ transaction }`, the write goes through your open transaction and the authority never does: the
+freeze barrier and the catalog are read through another connection of the same pool. So N writes at once, each holding
+its transaction, with `pool.max = N`, all wait for a connection that none of them will release. Measured on PostgreSQL
+18 and MySQL 8.4 with `grant`, `relate` and `scopes.attached`: with N = pool.max - 1 every write went through; with
+N = pool.max every one failed with 503 `E_AUTHZ_BACKEND_TIMEOUT` (`freeze.read`) at `freezeTimeoutMs`. The rule
+published until now ("`{ transaction }` requires a pool of at least 2") only holds for one write at a time; the real
+rule is `pool.max > N` for N concurrent writes.
+
+**Decision.** A new opt-in option, `writeAuthorityPool: { max, acquireTimeoutMs? }` (`max`: an integer from 1 to 32),
+derives a second, small pool from the write configuration of the primary connection: same host, credentials and
+`pool.afterCreate`; never the read replica; `min: 0`; registered in Lucid's connection manager as
+`<primary>~authz-write-authority~<n>`, so `db.manager.closeAll()` closes it. When it is on, the package reads through it:
+- every statement of the freeze row: the barrier before every write (roles, relations and `scopes.*`, with any
+  driver), and acquiring, renewing and releasing the freeze, and `freezeStatus`;
+- the catalog read behind the `onWrite` hook of a roles write, with any driver;
+- with the capability (below), the catalog version and load requested by `grant`, `revoke`, `deny` and `removeDeny` of
+  the `database` driver.
+
+Each of those reads has a total deadline that includes waiting for the reserved pool. An explicit `acquireTimeoutMs`
+must be strictly below the smallest of those deadlines (`freezeTimeoutMs`, the 5000 ms of the freeze lease statements,
+the catalog `timeoutMs` of the driver); any other value is 500 `E_AUTHZ_CONFIG`. Without it, the wait is 80 % of that
+minimum (4000 ms with the defaults). Nothing else changes lanes: `authorize` and every other read keep using the
+general pool, and never wait on a catalog load of the reserved pool. The authority is still never read through your
+transaction, and there is no fallback: if the reserved pool cannot be resolved (the primary connection was released)
+the write is 500 `E_AUTHZ_CONFIG` before any statement. If the primary connection is replaced (`patch()`, `release` +
+`add`, or a new `db.primaryConnectionName`), the reserved pool is derived again from the new one.
+
+**Capability.** A new optional capability, `writeAuthorityPool` (rule D15: optional, normalized to `false`, both faces
+judged by the contract runner), says a roles driver reads its write-path catalog through the reserved pool. `database`
+declares it (`withWriteAuthorityPool(lane)`, a view by prototype, like `withClock`). `openfga` and drivers that do not
+declare it keep their own catalog reads on the general pool; the freeze barrier and the `onWrite` catalog read, which
+belong to the manager, still use the reserved pool, and the manager warns once per root manager (silence it with
+`warnOnOptInSecurity: false`). In 2.5.3 a third-party driver cannot honestly declare it: the hooks it would need are
+not exported.
+
+**Size.** Recommended: `writeAuthorityPool: { max: 2 }`. Measured on PostgreSQL 18 and MySQL 8.4 with reserved pools
+of 2, 4 and 8, `pool.max = N` for N = 5, 10 and 20 concurrent `grant` and `relate` with `{ transaction }`: no 5xx in
+any run, and every p95 (from opening the transaction to commit) in the tens of milliseconds. On that machine the
+measurement does not tell 2, 4 and 8 apart; it says that 2 is enough there, not that it is faster than 4 or 8. With the
+option on, `authorize` did not get measurably slower.
+
+**What it does not do.** It does not read your scope tree: inside your unit of work, read the tree through your own
+transaction (otherwise that read still needs the general pool, and the write fails with `E_AUTHZ_RESOLVER_FAILED`). It
+does not cover writes made without `{ transaction }` while you hold a transaction, nor your own fact reads while your
+transaction is open, nor reads made by your `onWrite` hook. It does not move the outbox relay (its connection still
+needs a pool of at least 2, plus one per relaying process, on PostgreSQL and MySQL). It does not make concurrent
+writes possible on SQLite, which serializes writers (`SQLITE_BUSY`): on a SQLite file it only guarantees that the
+authority does not wait for your pool. It is refused on in-memory SQLite (500 `E_AUTHZ_CONFIG`, decided by an
+allow-list on `connection.filename` / `connection.url`). Under Lucid's `beginGlobalTransaction` the reserved pool does
+not see uncommitted rows of the global transaction: a catalog seeded only inside it is the 503 "migration 2.0 not
+applied" (`catalog.version` or `freeze.row`), and a freeze taken inside it is committed.
+
+**Cost.** Up to `max` more connections per process (`min: 0`: none while idle). Budget:
+`processes × (pool.max + writeAuthorityPool.max) ≤ max_connections` minus the reserved slots of your server (plus one
+per process relaying the outbox, on PostgreSQL and MySQL).
+
+**Off by default.** Without the option nothing changes, statement by statement, connection by connection (the only
+visible difference is one more key in `capabilities()`: `writeAuthorityPool`, `true` for `database` and `false` for
+drivers that do not declare it).
+
 ## [2.5.2] — 2026-12-05
 
 ### Replicas · the authority is always read from the write connection
